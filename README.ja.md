@@ -4,9 +4,7 @@
 
 『コイカツ！』で靴を履き替えるたびに、かかとと足の指の付け根が床に着くよう、足首の角度や高さを自動で調整します。キャラカードは書き換えません。
 
-**[KK AutoFit 1.0.0 をダウンロード（ZIP）](https://github.com/TimeZ250/KK_AutoFit/releases/download/v1.0.0/KK_AutoFit_1.0.0.zip)**
-
-ゲームに入れる場合は上のリンクを使ってください。GitHub の「Code → Download ZIP」で取得できるのはソースコードです。
+**バージョン 1.0 は現在準備中です。**
 
 ![キャラメイクでの比較。左はヒールが床にめり込んだ状態、右はヒールと靴底の前側が床に着いた状態です。](docs/images/contact.svg)
 
@@ -41,13 +39,13 @@
 
 ## 2. AutoFit を入れる
 
-ゲームとスタジオを終了します。ダウンロードした `KK_AutoFit_1.0.0.zip` を開き、中の `BepInEx` フォルダーを `Koikatu.exe` と同じ場所にコピーします。既存のフォルダーに統合すると、次の配置になります。
+ゲームとスタジオを終了します。ダウンロードした `KK-AutoFit_1.0.0.zip` を開き、中の `BepInEx` フォルダーを `Koikatu.exe` と同じ場所にコピーします。既存のフォルダーに統合すると、次の配置になります。
 
 ```text
 Koikatu.exe
 BepInEx/
 └── plugins/
-    └── KK_AutoFit.dll
+    └── KK-AutoFit.dll
 ```
 
 ## 3. キャラメイクで試す
@@ -99,6 +97,6 @@ AutoFit はヒールの先と靴底の前側を別々に調べます。左右の
 
 **AutoFit を外すには？**
 
-ゲームとスタジオを終了し、`BepInEx/plugins/KK_AutoFit.dll` だけを削除します。
+ゲームとスタジオを終了し、`BepInEx/plugins/KK-AutoFit.dll` だけを削除します。
 
 </details>

@@ -20,6 +20,6 @@ foreach($file in $refs){
     $options += "/reference:$file"
 }
 $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\src" -Filter '*.cs' -File | ForEach-Object FullName)
-& $csc @options "/out:$dest\KK_AutoFit.dll" @sources
+& $csc @options "/out:$dest\KK-AutoFit.dll" @sources
 if($LASTEXITCODE -ne 0){throw 'Plugin compilation failed'}
-Get-FileHash -LiteralPath "$dest\KK_AutoFit.dll" | Format-List Hash,Path
+Get-FileHash -LiteralPath "$dest\KK-AutoFit.dll" | Format-List Hash,Path

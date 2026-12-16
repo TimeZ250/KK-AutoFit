@@ -4,9 +4,7 @@
 
 KK AutoFit adjusts ankle angle, toe bend and height when you change shoes in Koikatu. It helps heels, platforms and boots sit on the floor without editing your character card.
 
-**[Download KK_AutoFit_1.0.0.zip](https://github.com/TimeZ250/KK_AutoFit/releases/download/v1.0.0/KK_AutoFit_1.0.0.zip)**　·　[See more in-game examples](docs/GALLERY.md)
-
-Use the download above to play. GitHub’s green **Code → Download ZIP** button and the **Source code** links are for developers.
+**Version 1.0 is in preparation.**　·　[See more in-game examples](docs/GALLERY.md)
 
 ![The same shoe in Maker. On the left the heel sinks through the floor. On the right both the heel and forefoot meet the guide line.](docs/images/contact.svg)
 
@@ -18,7 +16,7 @@ For Koikatu on Windows (`Koikatu.exe`) and its Studio (`CharaStudio.exe`). The o
 
 1. **Find your game folder.** It contains `Koikatu.exe`. If you launch the game from a desktop shortcut, right-click it and choose **Open file location**.
 2. **Check for BepInEx.** Open `BepInEx/core`, right-click `BepInEx.dll` and check **Properties → Details**. If the version starts with 5, you’re ready.
-3. **Close the game and Studio.** Open the downloaded ZIP. Drag its `BepInEx` folder next to `Koikatu.exe` and merge the folders. If updating, replace the existing `KK_AutoFit.dll`.
+3. **Close the game and Studio.** Open the downloaded ZIP. Drag its `BepInEx` folder next to `Koikatu.exe` and merge the folders. If updating, replace the existing `KK-AutoFit.dll`.
 4. **Check the layout and start the game.** You should only go through one `BepInEx` folder on the way to `plugins`.
 
 ```text
@@ -28,7 +26,7 @@ Koikatu/
    ├─ core/
    │  └─ BepInEx.dll
    └─ plugins/
-      └─ KK_AutoFit.dll
+      └─ KK-AutoFit.dll
 ```
 
 <details>
@@ -92,6 +90,6 @@ AutoFit can use KKAPI and ExtendedSave to detect card loading in Maker and read 
 
 Check the shortcuts for your scene and the folder layout above. Search `BepInEx/LogOutput.log` for `KK AutoFit ready` to confirm that the plugin started. After an update, check subfolders of `plugins` for duplicate copies.
 
-To uninstall, close the game and Studio and remove `BepInEx/plugins/KK_AutoFit.dll`. You can keep your other mods and cards.
+To uninstall, close the game and Studio and remove `BepInEx/plugins/KK-AutoFit.dll`. You can keep your other mods and cards.
 
 </details>

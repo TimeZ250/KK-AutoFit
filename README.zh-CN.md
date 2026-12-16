@@ -4,9 +4,7 @@
 
 换上高跟鞋、厚底鞋或靴子时，AutoFit 会自动调节脚踝、脚趾和站立高度，让鞋跟与前掌尽量同时贴地。校正只在游戏运行时生效，原角色卡保持不变。
 
-**[下载 KK_AutoFit_1.0.0.zip](https://github.com/TimeZ250/KK_AutoFit/releases/download/v1.0.0/KK_AutoFit_1.0.0.zip)**　·　[更多实拍对比](docs/GALLERY.zh-CN.md)
-
-安装时只需上面的 ZIP。GitHub 绿色 **Code → Download ZIP** 和 **Source code** 下载的是源码。
+**1.0 版本准备中。**　·　[更多实拍对比](docs/GALLERY.zh-CN.md)
 
 ![同一双高跟鞋的侧面对比。左图鞋跟穿地，右图鞋跟与前掌落在参考线上。](docs/images/contact.svg)
 
@@ -28,7 +26,7 @@
    ├─ core/
    │  └─ BepInEx.dll
    └─ plugins/
-      └─ KK_AutoFit.dll
+      └─ KK-AutoFit.dll
 ```
 
 <details>
@@ -90,6 +88,6 @@ KKAPI 与 ExtendedSave 可选，用于识别编辑器读卡状态和扩展数据
 
 先核对当前场景的快捷键和上面的目录结构。在 `BepInEx/LogOutput.log` 中搜索 `KK AutoFit ready`，可以确认插件是否启动。更新后有冲突时，检查 `plugins` 的子目录中是否还有旧版 DLL。
 
-卸载时先退出游戏和工作室，再移除 `BepInEx/plugins/KK_AutoFit.dll`。其他模组和角色卡都可以保留。
+卸载时先退出游戏和工作室，再移除 `BepInEx/plugins/KK-AutoFit.dll`。其他模组和角色卡都可以保留。
 
 </details>
