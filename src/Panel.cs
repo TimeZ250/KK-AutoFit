@@ -26,6 +26,8 @@ namespace KKAutoFit
                 case "手动微调":return T(source,"Manual","手動調整");
                 case "外部调整":return T(source,"External","外部設定");
                 case "Stiletto 预设":return T(source,"Stiletto preset","Stiletto プリセット");
+                case "随卡微调":return T(source,"Card adjustment","カードの微調整");
+                case "随卡测量":return T(source,"Card measurement","カードの測定値");
                 case "自动缓存":return T(source,"Cache","キャッシュ");
                 case "手动设定":return T(source,"Saved fit","保存済み");
                 case "现场计算中":return T(source,"Measuring","計測中");
@@ -199,7 +201,7 @@ namespace KKAutoFit
             }
             if(ctl.Paused)
             {
-                if(Button(T("恢复校正","Resume","補正を再開"),0,true))ctl.TogglePause();
+                if(Button("ON",0,true))ctl.TogglePause();
                 return;
             }
             var s=ctl.Shoes;
@@ -220,7 +222,7 @@ namespace KKAutoFit
             else if(ctl.Bare.FullSole)Label(T("已识别附加鞋底","Accessory sole detected","アクセサリーの靴底を検出"));
             else Label(T("未穿鞋或正在换装","No shoes or changing outfit","靴なし、または着替え中"));
             GUILayout.BeginHorizontal();
-            bool pause=Button(T("暂停并还原","Pause & restore","一時停止"));
+            bool pause=Button("OFF");
             if(s.Ready && Heels.Value)
             {
                 if(Button(T("详情","Details","詳細"),0,details)) {details=!details;tuning=false;}
@@ -258,6 +260,7 @@ namespace KKAutoFit
             if(!advanced)return;
             Toggle(AutoFlags,ConfigText.Title("Auto scene flags"));
             if(Stiletto13.Info!=null)Toggle(Keep,ConfigText.Title("Keep existing"));
+            if(CardFits.Available && GameContext.Maker)Toggle(ShareFits,ConfigText.Title("Save fits on cards"));
             Toggle(AutoCache,ConfigText.Title("Auto cache fitted shoes"));
             Toggle(Stand,ConfigText.Title("Maker stand preview"));
             Toggle(Straight,ConfigText.Title("Straighten basic stance"));

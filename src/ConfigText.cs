@@ -118,6 +118,10 @@ namespace KKAutoFit
                 "大地图、对话和 H 场景中，按姿势判断是否补充 Stiletto 未启用的校正。也允许在工作室补算，不改写 _flags.txt。",
                 "Use the pose to decide when to supplement Stiletto on the map, in dialogue and in H scenes. Also allow fallback corrections in Studio. Leaves _flags.txt unchanged.",
                 "マップ、会話、H シーンで Stiletto の補正が無効な動作を姿勢に応じて補正します。スタジオでの補正も許可します。_flags.txt は変更しません。");
+            Add("Save fits on cards",shoes,"随卡保存","Save fits on cards","カードに保存",
+                "保存角色或服装时附带已确认的微调和可靠的站姿测量。需要 ExtendedSave。",
+                "Include saved adjustments and verified standing fits when you save a character or outfit. Requires ExtendedSave.",
+                "キャラや衣装を保存するときに、保存した微調整と確認済みの接地データを含めます。ExtendedSave が必要です。");
             Add("Auto cache fitted shoes",shoes,"自动缓存鞋型","Cache shoe fits","靴の補正値をキャッシュ",
                 "没有 Stiletto 或 BSS 预设时，按鞋型和附加鞋底在本机缓存贴地结果，供下次复用。",
                 "For shoes without Stiletto or BSS presets, save ground alignment locally for each shoe and sole combination.",

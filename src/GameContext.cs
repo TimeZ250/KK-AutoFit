@@ -86,7 +86,7 @@ namespace KKAutoFit
             if(__result) Invalidate(__instance);
         }
 
-        static ChaControl MakerCharacter
+        internal static ChaControl MakerCharacter
         {
             get
             {

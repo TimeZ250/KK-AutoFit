@@ -660,6 +660,21 @@ namespace KKAutoFit
         Component target;
         GameObject obj;
         string key, baseKey, name;
+        ChaControl wearer;
+        int cardIndex=-1;
+        string fingerprint;
+        bool bypassSaved;
+        bool Bound
+        {
+            get { return wearer && wearer.fileStatus!=null && cardIndex>=0 &&
+                CardFits.Index(wearer,wearer.fileStatus.shoesType==0?7:8)==cardIndex; }
+        }
+        void Remember(CardFits.Fit fit)
+        {
+            if(!Bound || string.IsNullOrEmpty(fingerprint))return;
+            fit.Shoe=fingerprint;
+            CardFits.Remember(wearer,cardIndex,fit);
+        }
         float footScale=1f, abmxPitch;
         bool owned, toeStepped, cacheSeed, localSupport;
         internal readonly MakerPreview Preview=new MakerPreview();
@@ -744,6 +759,7 @@ namespace KKAutoFit
             ResetUpper();
             Boot.Clear();Plate.Clear();studioActor=null;LastPost=-100;Source="";SolveMs=0;FromGeometry=false;Preview.Clear();target=null;obj=null;key=baseKey=null;owned=toeStepped=false;Value=new Pose();
             footScale=1f;abmxPitch=0f;
+            explicitCheck=bypassSaved=false;wearer=null;cardIndex=-1;fingerprint=null;
             tries=0;ContactText="";paired=flat=automatic=cacheSeed=localSupport=false;Trim=new ShoeTrim();Card=new CardFootPose();
         }
         internal void Reset()
@@ -789,6 +805,12 @@ namespace KKAutoFit
             foreach(string s in FitPlugin.Profiles.Value.Split('|'))
                 if(s.Length>0 && !s.StartsWith(key+":",StringComparison.Ordinal)) lines.Add(s);
             if(!clear) lines.Add(key+":"+ShoeTrim.StoreProfile(Value,Trim,footScale)+(Plate.Ready?"@p":""));
+            if(CardFits.Available || bypassSaved)
+            {
+                if(clear) Remember(new CardFits.Fit { Override=true });
+                else Remember(new CardFits.Fit { Manual=true,Plate=Plate.Ready,
+                    Values=ShoeTrim.StoreProfile(Value,Trim,footScale) });
+            }
             FitPlugin.Profiles.Value=string.Join("|",lines.ToArray());
             FitPlugin.Rescan(false);
         }
@@ -815,29 +837,29 @@ namespace KKAutoFit
                 if(target)Reset();
                 Status="工作室 · 等待角色就绪或保留 FK / IK 摆姿";return;
             }
-            if(target==comp && obj==shoe && name==shoeName)
+            if(target==comp && obj==shoe && name==shoeName && Bound)
             {
                 Pose now=Stiletto13.Native?Value:Stiletto13.Read(comp);
                 if(!Value.Close(now)) { ResetUpper();Boot.Clear();Plate.Clear();Source="外部调整";FromGeometry=false;tries=0;ContactText="";owned=automatic=false; original=Value=now; Status="已保留外部调整"; }
-                if(automatic && original.IsZero && Card.ScaleZ==0 && (Preview.Basic || !GameContext.Maker))
+                int stamp=AccessorySole.Stamp(c);
+                if(stamp==mounts)return;
+                mounts=stamp;
+                string suffix=AccessorySole.KeySuffix(c);
+                string changedKey=suffix.Length==0 ? baseKey : Convert.ToBase64String(
+                    Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Convert.FromBase64String(baseKey))+suffix));
+                // A manual fit also belongs to a particular sole. Re-enter
+                // the same selection path after changing an attachment.
+                if(changedKey==key)
                 {
-                    int stamp=AccessorySole.Stamp(c);
-                    if(stamp!=mounts)
+                    if(automatic && original.IsZero && Card.ScaleZ==0 && (Preview.Basic || !GameContext.Maker))
                     {
-                        mounts=stamp;
-                        string accSuffix=AccessorySole.KeySuffix(c);
-                        string newKey=accSuffix.Length>0 ? Convert.ToBase64String(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Convert.FromBase64String(baseKey))+accSuffix)) : baseKey;
-                        bool changed=newKey!=key;
-                        key=newKey;
                         ResetUpper();Boot.Clear();Plate.Clear();
                         var current=shoe.GetComponentsInChildren<SkinnedMeshRenderer>(false);
-                        if(changed && TryLoadProfile(key,current)) return;
                         PreparePlate(current);
-                        if(changed && TryLoadAutoCache(c,i)) return;
                         Fit(current,c,i,true);
                     }
+                    return;
                 }
-                return;
             }
             Reset();
             SkinnedMeshRenderer[] rs=shoe.GetComponentsInChildren<SkinnedMeshRenderer>(false);
@@ -855,15 +877,39 @@ namespace KKAutoFit
             baseKey=Convert.ToBase64String(Encoding.UTF8.GetBytes(baseModel));
             key=accKeySuffix.Length>0 ? Convert.ToBase64String(Encoding.UTF8.GetBytes(baseModel+accKeySuffix)) : baseKey;
             original=Value=Stiletto13.Native?new Pose():Stiletto13.Read(target);
-            if(TryLoadProfile(key,rs)) return;
-            if(!original.IsZero && FitPlugin.Keep.Value)
+            wearer=c;cardIndex=CardFits.Index(c,i);
+            fingerprint=CardFits.Available?CardFits.Fingerprint(c,i,key,accKeySuffix,rs):key;
+            var saved=CardFits.Lookup(c,cardIndex);
+            bool match=saved!=null && CardFits.Matches(saved.Shoe,fingerprint);
+            bypassSaved=match && saved.Override;
+            // A different outfit can have a local override for this same shoe.
+            // Only use that global fallback if this slot has no record of its own.
+            if(match && saved.Manual && LoadManual(saved.Values,saved.Plate,rs,CardFits.Available))return;
+            if(saved==null && TryLoadProfile(key,rs))return;
+            if(saved!=null && (!match || saved.Pending || saved.Manual))
+            {
+                PreparePlate(rs);
+                Fit(rs,c,i,true);
+                return;
+            }
+            if(!bypassSaved && !original.IsZero && FitPlugin.Keep.Value)
             {
                 Source="Stiletto 预设";Status="沿用 Stiletto 参数";
                 if(original.Valid) { automatic=true;Recheck(); }
                 return;
             }
             PreparePlate(rs);
-            if(TryLoadAutoCache(c,i)) return;
+            if(match && !saved.Manual)
+            {
+                Pose stored;ShoeTrim unused;bool normalized;
+                if(!Plate.Ready && original.IsZero &&
+                   ShoeTrim.Read(saved.Values,out stored,out unused,out normalized) && normalized &&
+                   UseMeasured(c,i,new ShoeCache.Entry{Pose=stored,Normalized=true,MakerVerified=true,
+                        Paired=saved.Paired,Flat=saved.Flat},CardFits.Available))return;
+                Fit(rs,c,i,true);
+                return;
+            }
+            if(!bypassSaved && TryLoadAutoCache(c,i)) return;
             Fit(rs,c,i);
         }
         // A plate correction needs its own geometry and cache namespace.
@@ -882,6 +928,10 @@ namespace KKAutoFit
             if(!FitPlugin.AutoCache.Value || FitPlugin.Cache==null || !original.IsZero) return false;
             ShoeCache.Entry entry;
             if(!FitPlugin.Cache.TryGet(AutoKey,FitPlugin.Floor.Value,out entry)) return false;
+            return UseMeasured(c,slot,entry,false);
+        }
+        bool UseMeasured(ChaControl c,int slot,ShoeCache.Entry entry,bool fromCard)
+        {
             if(entry.Paired && key==baseKey) return false;
             // Respect BSS / CardFootPose if the card itself carries matching foot hints.
             CardFootPose hints;
@@ -902,25 +952,36 @@ namespace KKAutoFit
             Card=new CardFootPose();
             ResetUpper();
             Boot.Clear();
-            string tag=entry.Paired?"本机缓存 · 附加鞋底":(entry.Flat?"本机缓存 · 平底":"本机已适配缓存");
-            Source="自动缓存";FromGeometry=false;
+            string tag=fromCard?"随卡测量":entry.Paired?"本机缓存 · 附加鞋底":(entry.Flat?"本机缓存 · 平底":"本机已适配缓存");
+            Source=fromCard?"随卡测量":"自动缓存";FromGeometry=false;
             Apply(pose,tag);
             // Even a verified mesh can be on a different rig. Use its pose
             // immediately, then check the actual feet once Maker has settled.
             automatic=cacheSeed=true;
             Recheck();
-            FitPlugin.Log("命中缓存 "+name+"  "+pose+"  scale="+footScale.ToString("0.00")+"  M="+entry.MakerVerified);
+            FitPlugin.Log(Source+" "+name+"  "+pose+"  scale="+footScale.ToString("0.00")+"  M="+entry.MakerVerified);
             return true;
         }
-        void SaveAutoCache(bool makerVerified)
+        void SaveAutoCache(bool makerVerified,bool verifiedContact=false)
         {
-            if(!FitPlugin.AutoCache.Value || FitPlugin.Cache==null || !Ready || !original.IsZero || Card.ScaleZ!=0 || !Trim.Neutral)
+            if(!Ready || !original.IsZero || Card.ScaleZ!=0 || !Trim.Neutral)
                 return;
             if(!automatic || explicitCheck || localSupport || (paired && key==baseKey) || abmxPitch>=4f ||
                Preview.LocalAdjustment || Value.Height<-.001f) return;
             Pose intrinsic=Value;
             intrinsic.Leg=0f;
             if(!intrinsic.Valid) return;
+            // Only a directly observed, converged contact can travel with
+            // a card. Map estimates and best-effort fallbacks stay local.
+            if(verifiedContact && makerVerified && !Plate.Ready && (CardFits.Available || bypassSaved))
+            {
+                string values=ShoeTrim.StoreProfile(intrinsic,new ShoeTrim(),footScale);
+                Pose stored;ShoeTrim unused;bool normalized;
+                if(ShoeTrim.Read(values,out stored,out unused,out normalized) && normalized &&
+                   ShoeCache.Reusable(stored,flat))
+                    Remember(new CardFits.Fit{Values=values,Flat=flat,Paired=paired,Override=bypassSaved});
+            }
+            if(!FitPlugin.AutoCache.Value || FitPlugin.Cache==null)return;
             if(FitPlugin.Cache.Store(AutoKey,intrinsic,footScale,makerVerified,FitPlugin.Floor.Value,flat,paired,name))
                 FitPlugin.Log("写入本机缓存 "+name+"  "+intrinsic+"  M="+makerVerified+"  paired="+paired);
         }
@@ -936,30 +997,37 @@ namespace KKAutoFit
         {
             foreach(string s in FitPlugin.Profiles.Value.Split('|'))
             {
-                Pose pose;
-                ShoeTrim trim;
-                bool normalized;
                 if(!s.StartsWith(lookup+":",StringComparison.Ordinal))continue;
                 bool needsPlate=s.EndsWith("@p",StringComparison.Ordinal);
                 string stored=s.Substring(lookup.Length+1);
                 if(needsPlate)stored=stored.Substring(0,stored.Length-2);
-                if(ShoeTrim.Read(stored,out pose,out trim,out normalized))
-                {
-                    ResetUpper();Boot.Clear();Plate.Clear();
-                    if(needsPlate)
-                    {
-                        PreparePlate(rs);
-                        if(!Plate.Ready)continue;
-                    }
-                    if(normalized) pose.Height=Mathf.Clamp((float)Math.Round(pose.Height*footScale,4),-.05f,pose.HeightLimit);
-                    automatic=cacheSeed=false;tries=0;Source="手动设定";FromGeometry=false;Trim=trim;Apply(pose,"已保存的鞋型");return true;
-                }
+                if(LoadManual(stored,needsPlate,rs,false))return true;
             }
             return false;
+        }
+        bool LoadManual(string stored,bool needsPlate,SkinnedMeshRenderer[] rs,bool fromCard)
+        {
+            Pose pose;ShoeTrim trim;bool normalized;
+            if(!ShoeTrim.Read(stored,out pose,out trim,out normalized))return false;
+            ResetUpper();Boot.Clear();Plate.Clear();
+            if(needsPlate)
+            {
+                PreparePlate(rs);
+                if(!Plate.Ready)return false;
+            }
+            if(normalized)pose.Height=Mathf.Clamp((float)Math.Round(pose.Height*footScale,4),-.05f,pose.HeightLimit);
+            if(!pose.Valid)return false;
+            automatic=cacheSeed=false;tries=0;Source=fromCard?"随卡微调":"手动设定";
+            FromGeometry=false;Trim=trim;Apply(pose,"已保存的鞋型");return true;
         }
         internal void Refit(ChaControl c=null)
         {
             Contact.InvalidateAtlas();
+            if(!Ready || !Bound || !obj)return;
+            if(!c)c=wearer;
+            if(c!=wearer)return;
+            bypassSaved=true;
+            Remember(new CardFits.Fit {Override=true});
             if(FitPlugin.Cache!=null && !string.IsNullOrEmpty(key)) FitPlugin.Cache.Remove(AutoKey);
             Preview.InvalidateBase();
             Trim=new ShoeTrim();
@@ -1052,7 +1120,7 @@ namespace KKAutoFit
         }
         bool FitGeometry(SkinnedMeshRenderer[] rs,ChaControl c,int slot,bool resetOnFail)
         {
-            tries=0;ContactText="";automatic=paired=flat=toeStepped=cacheSeed=localSupport=false;
+            tries=0;ContactText="";explicitCheck=automatic=paired=flat=toeStepped=cacheSeed=localSupport=false;
             Card=new CardFootPose();
             Boot.Clear();
             if(c) footScale=ShoeMesh.FootScale(c,rs);
@@ -1118,7 +1186,7 @@ namespace KKAutoFit
             CardFootPose hints;
             // Slots can outlive the shoes. The model pitch must independently
             // support the card. Never put a heel preset on a flat replacement.
-            if(!flat && !paired && !fit.Deep && !sole.RigidToe && c && FitPlugin.CardPose.Value &&
+            if(!bypassSaved && !flat && !paired && !fit.Deep && !sole.RigidToe && c && FitPlugin.CardPose.Value &&
                CardFootPose.TryRead(c,slot,out hints) &&
                Math.Abs(hints.Angle-fit.Angle)<=8f)
             {
@@ -1397,7 +1465,7 @@ namespace KKAutoFit
                (mode!=Contact.ContactMode.Wedge || under<.003f))
             {
                 tries=0;toeStepped=false;
-                SaveAutoCache(true);
+                SaveAutoCache(true,Math.Abs(diff)<.0025f && Math.Abs(lowest)<.0025f && !bareBall);
                 ContactText+=levelOnly?"，已校准高度":"，测点接地";
                 return;
             }

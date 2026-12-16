@@ -44,7 +44,7 @@ namespace KKAutoFit
         internal const string Id="local.kk.autofit";
         internal static readonly List<FitController> Characters=new List<FitController>();
         internal static ConfigEntry<bool> Heels,Keep,AutoFlags,AutoCache,Guard,Stand,Refine,Eyes,Accessories,Bare,CardPose,Straight;
-        internal static ConfigEntry<bool> View,Upper;
+        internal static ConfigEntry<bool> View,Upper,ShareFits;
         internal static ConfigEntry<int> Floor,Change;
         internal static ConfigEntry<string> Profiles;
         internal static readonly ShoeCache Cache=new ShoeCache();
@@ -82,6 +82,7 @@ namespace KKAutoFit
             Heels=Config.Bind("2 Shoes","Enabled",true,ConfigText.Describe("Enabled"));
             Keep=Config.Bind("2 Shoes","Keep existing",true,ConfigText.Describe("Keep existing"));
             AutoFlags=Config.Bind("2 Shoes","Auto scene flags",true,ConfigText.Describe("Auto scene flags"));
+            ShareFits=Config.Bind("2 Shoes","Save fits on cards",true,ConfigText.Describe("Save fits on cards"));
             AutoCache=Config.Bind("2 Shoes","Auto cache fitted shoes",true,ConfigText.Describe("Auto cache fitted shoes"));
             Cache.Init(System.IO.Path.Combine(Paths.ConfigPath,"KK_AutoFit_AutoCache.txt"));
             Stand=Config.Bind("2 Shoes","Maker stand preview",true,ConfigText.Describe("Maker stand preview"));
@@ -106,12 +107,14 @@ namespace KKAutoFit
             Running=true;
             standPass=gameObject.AddComponent<StandPass>();
             GameContext.Init(harmony);
-            Logger.LogInfo("KK AutoFit ready | Built-in fitting="+Stiletto13.Native+" | Stiletto 1.3="+(Stiletto13.Info!=null)+" | Pushup="+HasGuard+" | Panel="+hotkey.Value+" | Map="+mapPanel.Value+" | Compare="+mapCompare.Value);
+            CardFits.Init(harmony);
+            Logger.LogInfo("KK AutoFit ready | Built-in fitting="+Stiletto13.Native+" | Stiletto 1.3="+(Stiletto13.Info!=null)+" | Card data="+CardFits.Available+" | Pushup="+HasGuard+" | Panel="+hotkey.Value+" | Map="+mapPanel.Value+" | Compare="+mapCompare.Value);
         }
         void OnDestroy()
         {
             EndComparison();
             Running=false;
+            CardFits.Close();
             MakerViewport.Release();
             if(standPass) Destroy(standPass);
             foreach(var tex in skins) if(tex) Destroy(tex);
