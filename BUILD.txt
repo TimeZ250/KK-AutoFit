@@ -1,0 +1,7 @@
+Build KK AutoFit
+
+Use Windows PowerShell, the .NET Framework C# compiler and Koikatu with BepInEx 5.
+
+& .\Build.ps1 -Game "D:\Games\Koikatu"
+
+Copy bin/KK_AutoFit.dll to BepInEx/plugins while the game is closed.
