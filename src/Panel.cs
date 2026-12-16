@@ -218,6 +218,7 @@ namespace KKAutoFit
 
             }
             else if(!Heels.Value)Label(T("鞋型校正已关闭","Shoe fitting off","靴の補正オフ"));
+            else if(ctl.V2.Owns)Label(T("当前由 Stiletto 2.x 校正","Stiletto 2.x is in control","Stiletto 2.x で補正中"));
             else if(!Stiletto13.Native && Stiletto13.Info==null)Label(T("Stiletto 版本不兼容","Incompatible Stiletto version","Stiletto のバージョンが非対応です"));
             else if(ctl.Bare.FullSole)Label(T("已识别附加鞋底","Accessory sole detected","アクセサリーの靴底を検出"));
             else Label(T("未穿鞋或正在换装","No shoes or changing outfit","靴なし、または着替え中"));
@@ -305,9 +306,10 @@ namespace KKAutoFit
             Axis(s,0,T("脚踝","Ankle","足首"),s.Value.Angle,angle,"°");
             Axis(s,1,T("抬升","Lift","高さ"),s.Value.Height*1000,mm," mm");
             Axis(s,2,T("压趾","Toe","つま先"),s.Value.Toe,angle,"°");
-            if(GameContext.Maker && Stand.Value && s.Preview.Basic)
+            if(GameContext.Maker && Stand.Value && s.Preview.Recent)
             {
-                if(Button(T("双脚回正并校准贴地","Align both feet and calibrate","両足を揃えて接地補正")))s.Balance();
+                if(s.Preview.Basic && Button(T("双脚回正并校准贴地","Align both feet and calibrate","両足を揃えて接地補正")))s.Balance();
+                if(!s.Preview.StandingPose)Hint(T("此动作保留原高度","This pose keeps its height.","このポーズでは高さを維持します"));
                 var t=s.Trim;
                 t.Turn=Step(T("脚掌旋转 Y","Turn Y","足の回転 Y"),t.Turn,.5f,-15,15,"°");
                 t.Roll=Step(T("脚底侧倾 Z","Roll Z","足の傾き Z"),t.Roll,.5f,-12,12,"°");
@@ -317,7 +319,7 @@ namespace KKAutoFit
                 if(!s.Trim.Equals(t))s.SetTrim(t);
                 GUILayout.BeginHorizontal();
                 if(Button(T("重置五项","Reset five axes","5 項目をリセット")))s.SetTrim(new ShoeTrim());
-                if(Button(T("校准贴地","Calibrate","接地補正")))s.Calibrate();
+                if(s.Preview.Basic && Button(T("校准贴地","Calibrate","接地補正")))s.Calibrate();
                 GUILayout.EndHorizontal();
             }
             GUILayout.BeginHorizontal();

@@ -720,13 +720,25 @@ namespace KKAutoFit
             return Measure(shoe,root,out rear,out front,out excess,out lowest,out extended);
         }
         static bool FinishMeasure(Foot left,Foot right,Patch all,bool checkSole,bool steep,
-                                  out float rear,out float front,out float excess,out float lowest,out bool extended,out bool rigidToe)
+                                  out float rear,out float front,out float excess,out float lowest,out bool extended,out bool rigidToe,int support=0)
         {
             extended=rigidToe=false;
             rear=front=excess=lowest=0;
             bool widePair=left.tread.Present && right.tread.Present && !left.trimmed && !right.trimmed;
             bool l=left.Read(widePair),rOk=right.Read(widePair);
             if(!l && !rOk) return false;
+            // Only the live Maker pass knows which leg carries the actor.
+            // A missing support mesh must never select the raised shoe.
+            if(support==MakerSupport.Both && (!l || !rOk || Math.Abs(left.Floor-right.Floor)>.012f ||
+               Math.Abs(left.Tilt-right.Tilt)>.005f))return false;
+            if(support==MakerSupport.Left || support==MakerSupport.Right)
+            {
+                bool useLeft=support==MakerSupport.Left;
+                if(!(useLeft?l:rOk))return false;
+                Foot planted=useLeft?left:right;
+                if(l && rOk && planted.Floor>(useLeft?right:left).Floor+.002f)return false;
+                l=useLeft;rOk=!useLeft;
+            }
             float lh,lf,rh,rf;
             // On thick sandals the first ground contact of the forefoot can
             // fall into the arch gap. Require bilateral support near the sole.
@@ -793,7 +805,7 @@ namespace KKAutoFit
             ContactMode ignored;float unused;
             return Measure(shoe,root,out rear,out front,out excess,out lowest,out extended,out rigidToe,checkSole,steep,deep,out pitchSupport,out trimmed,false,out ignored,out unused);
         }
-        internal static bool Measure(GameObject shoe,Transform root,out float rear,out float front,out float excess,out float lowest,out bool extended,out bool rigidToe,bool checkSole,bool steep,bool deep,out bool pitchSupport,out bool trimmed,bool allowSkin,out ContactMode mode,out float pitch)
+        internal static bool Measure(GameObject shoe,Transform root,out float rear,out float front,out float excess,out float lowest,out bool extended,out bool rigidToe,bool checkSole,bool steep,bool deep,out bool pitchSupport,out bool trimmed,bool allowSkin,out ContactMode mode,out float pitch,int support=0)
         {
             pitch=0;
             mode=ContactMode.Sole;
@@ -865,7 +877,7 @@ namespace KKAutoFit
                 }
             }
             finally { UnityEngine.Object.Destroy(baked); }
-            bool ok=FinishMeasure(left,right,all,checkSole,steep,out rear,out front,out excess,out lowest,out extended,out rigidToe);
+            bool ok=FinishMeasure(left,right,all,checkSole,steep,out rear,out front,out excess,out lowest,out extended,out rigidToe,support);
             trimmed=left.trimmed || right.trimmed;
             pitchSupport=ok && ((left.trimmed && right.trimmed) || (left.splitBed && right.splitBed));
             float a,b,lh,rh,lf,rf;

@@ -27,6 +27,10 @@ namespace KKAutoFit
         bool applied;
         internal bool Basic;
         internal bool StandingPose;
+        internal MakerSupport Support;
+        internal bool Recent { get { return lastFrame>=0 && Time.frameCount-lastFrame<=1; } }
+        float actionBase;
+        string measuredClip;
         internal float BaseLift;
         internal bool LocalAdjustment;
         float pendingLift;
@@ -76,12 +80,9 @@ namespace KKAutoFit
         }
         internal static bool IsBasic(Component info)
         {
-            if(Stiletto13.Native)
-            {
-                var ctrl=info as FitController;
-                return ctrl && ctrl.ChaControl && ctrl.Bare.Basic(ctrl.ChaControl.animBody);
-            }
-            return initialized && info && BasicPose(path.GetValue(info,null) as string,clip.GetValue(info,null) as string);
+            if(!info)return false;
+            var ctrl=Stiletto13.Native?info as FitController:info.GetComponent<FitController>();
+            return ctrl && ctrl.ChaControl && ctrl.Bare.Basic(ctrl.ChaControl.animBody);
         }
         static bool BasicPose(string asset,string state)
         {
@@ -163,7 +164,21 @@ namespace KKAutoFit
             return true;
         }
         internal void Clear() { Undo();Status="";lastFrame=blocked=-1;Basic=StandingPose=wasStanding=false;Remaining=0;InvalidateBase();origin=null;Array.Clear(bones,0,bones.Length); }
-        internal void InvalidateBase() { checkedBase=LocalAdjustment=false;BaseLift=pendingLift=0; }
+        internal void InvalidateBase()
+        {
+            checkedBase=LocalAdjustment=false;BaseLift=pendingLift=0;
+            ResetAction();
+        }
+        internal void ResetAction() { Support=new MakerSupport();measuredClip=null;actionBase=0; }
+        internal void RefreshBase()
+        {
+            if(Basic || (Support.Side==0 && Support.Lift==0)) { InvalidateBase();return; }
+            // The delayed body refresh must not drop a settled single-leg fit
+            // for several frames. Recheck it in place and remeasure on return.
+            if(checkedBase)actionBase=BaseLift;
+            checkedBase=LocalAdjustment=false;BaseLift=pendingLift=0;
+            Support.Recheck();
+        }
         internal bool WasOverwritten()
         {
             if(!applied || lastFrame!=Time.frameCount) return false;
@@ -197,7 +212,10 @@ namespace KKAutoFit
                 origin=body.GetValue(info) as Transform;
                 if(!origin)return false;
             }
-            bool basic=!sceneMode && BasicPose(asset,clipName) && (!native || ctl.Bare.Basic(c.animBody));
+            // Stiletto may still report the previous clip during a crossfade.
+            if(!native && !sceneMode && ctl && c.animBody)
+                clipName=ctl.Bare.Clip(c.animBody,out asset);
+            bool basic=!sceneMode && ctl && BasicPose(asset,clipName) && ctl.Bare.Basic(c.animBody);
             if(basic) StandLegs.Apply(c);
             for(int j=0;j<bones.Length;j++)
             {
@@ -210,6 +228,11 @@ namespace KKAutoFit
             float pitch=0;
             bool liftAllowed=basic;
             bool levelStand=basic;
+            bool action=!sceneMode && !basic && ctl && c.animBody && c.animBody.isInitialized &&
+                c.animBody.layerCount>0 && !c.animBody.IsInTransition(0) &&
+                string.Equals(asset,"custom_pose",StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(clipName);
+            if(!action || measuredClip!=clipName)ResetAction();
+            bool tracked=false;
             if(!basic)
             {
                 if(FlagRule.IsNonStandingClip(clipName) && !(native && sceneMode))
@@ -226,6 +249,16 @@ namespace KKAutoFit
                         float fs=ctl.Shoes.FootScaleValue;
                         liftAllowed=FlagRule.IsStandingOrSingleLeg(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,fs,wasStanding);
                         levelStand=FlagRule.IsLevelStanding(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,fs);
+                        if(action && liftAllowed && FitPlugin.Refine.Value && (ctl.Shoes.CanTrack || Support.Side!=0))
+                        {
+                            Vector3 up=c.transform.up;
+                            float lf=Vector3.Dot(bones[0].forward,up),rf=Vector3.Dot(bones[1].forward,up);
+                            float lt=Vector3.Dot(bones[2].forward,up),rt=Vector3.Dot(bones[3].forward,up);
+                            bool toeStand=lf<-.07f && rf<-.07f && Mathf.Abs(lt)<.08f && Mathf.Abs(rt)<.08f;
+                            int side=MakerSupport.Candidate(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,fs,toeStand);
+                            Support.Track(clipName,Time.frameCount,side,lFootY,rFootY,lf,rf,ctl.Shoes.CanTrack,lt,rt);
+                            tracked=true;
+                        }
                     }
                     else
                     {
@@ -233,6 +266,7 @@ namespace KKAutoFit
                     }
                 }
             }
+            if(!tracked)Support=new MakerSupport();
             bool nativeScene=native && sceneMode;
             if(nativeScene)
             {
@@ -261,8 +295,8 @@ namespace KKAutoFit
             }
             bool useCard=card.ScaleZ>0;
             oldHeight=origin.localPosition;
-            // Measure the unloaded body before rotating the foot. Keep BaseLift
-            // cached across Maker pose switches; only InvalidateBase()/Clear() drops it.
+            // Never reuse a measurement made in another pose as the basic
+            // barefoot reference. The reverse is safe for the same character.
             if(nativeScene && !GameContext.Studio)
             {
                 BaseLift=0;
@@ -272,7 +306,7 @@ namespace KKAutoFit
                     BaseLift=ctl.MapBaseLift;
                 }
             }
-            else if(!checkedBase && (basic || levelStand))
+            else if(!checkedBase && (basic || (sceneMode && levelStand)))
             {
                 checkedBase=true;
                 float y;
@@ -280,11 +314,18 @@ namespace KKAutoFit
                 if(Contact.Bare(c.rendBody as SkinnedMeshRenderer,c.transform,out y,out detail,basic) && Mathf.Abs(y)>=.002f)
                     BaseLift=-y;
             }
+            else if(action && !checkedBase && levelStand && measuredClip!=clipName)
+            {
+                float y;
+                actionBase=Contact.Bare(c.rendBody as SkinnedMeshRenderer,c.transform,out y) && Mathf.Abs(y)>=.002f?-y:0;
+            }
+            if(action)measuredClip=clipName;
             // A calibration step can move the target by centimetres. Limit
             // visible motion while the solver samples the full target height.
-            float desired=liftAllowed?(pose.Height+BaseLift):0f;
+            float baseline=action && !checkedBase?actionBase:BaseLift;
+            float desired=liftAllowed?(pose.Height+baseline+Support.Lift):0f;
             float displayed=(basic && ctl)?ctl.PreviewLift(desired,firstEstimate):desired;
-            if(!basic && ctl) ctl.SyncPreviewLift(pose.Height+BaseLift);
+            if(!basic && ctl) ctl.SyncPreviewLift(liftAllowed?displayed:pose.Height+BaseLift);
             Remaining=desired-displayed;
             Vector3 lift=c.transform.TransformVector(Vector3.up*displayed);
             newHeight=oldHeight+(origin.parent?origin.parent.InverseTransformVector(lift):lift);
@@ -297,6 +338,10 @@ namespace KKAutoFit
                 // Mask each local delta separately. A toe-only action must retain
                 // its relative rotation even when the ankle is not driven.
                 float toeDelta=toeOn?pose.Toe-(ankleOn?ang:pose.Angle):0f;
+                // Rotate the shoe as one piece. Leave the relative toe curl and
+                // the lifted leg's ankle completely out of the contact solve.
+                if(j<2 && (Support.Side==MakerSupport.Both || Support.Side==(j==0?MakerSupport.Left:MakerSupport.Right)))
+                    ang+=Support.Pitch;
                 after[j]=j<2?(ankleOn?before[j]*Quaternion.Euler(0,sign*trim.Turn,sign*trim.Roll)*Quaternion.Euler(ang,0,0):before[j])
                             :before[j]*Quaternion.Euler(toeDelta,0,0);
                 newPosition[j]=oldPosition[j]+(j<2?before[j]*Vector3.forward*trim.FootZ:Vector3.up*trim.ToeY)*.001f;
@@ -323,9 +368,9 @@ namespace KKAutoFit
             if(nativeScene && !GameContext.Studio)Status=liftAllowed?"内置站立校正":"内置脚部校正 · 保留动作高度";
             else if(sceneMode)Status=liftAllowed?"工作室 · 自动站立校正":"工作室 · 保留动作高度";
             else if(basic) Status=useCard?"卡内 BSS 脚型 · 基本站姿，已按鞋底测量":"基本站姿 · 解算后贴地，保留上身姿势";
-            else if(liftAllowed) Status="编辑器动作 · 站立贴地与鞋跟已保持（切回「基本」可精调）";
+            else if(liftAllowed) Status=Support.Side!=0?"编辑器动作 · 支撑脚临时校正":"编辑器动作 · 保留鞋型";
             else Status="编辑器动作 · 脚踝与鞋跟已保持（非站姿不抬升）";
-            if(liftAllowed && Mathf.Abs(BaseLift)>=.005f) Status+=string.Format(" · 双脚基准 {0:+0.#;-0.#;0} mm",1000*BaseLift);
+            if(liftAllowed && Mathf.Abs(baseline)>=.005f) Status+=string.Format(" · 双脚基准 {0:+0.#;-0.#;0} mm",1000*baseline);
             return true;
         }
     }

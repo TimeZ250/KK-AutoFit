@@ -10,6 +10,12 @@ Both shots in each pair use the same character, outfit, pose and camera angle. T
 
 The heel starts below the floor. After fitting, the heel and forefoot meet the same line.
 
+## Map · Classroom
+
+![High Heels C in the classroom. The heels sink into the floor on the left and are fully visible on the right.](images/map.svg)
+
+AutoFit measured High Heels C directly on the map without loading the card in Maker first. Hold `Left Ctrl` + `]` for the view on the left. Release for the view on the right.
+
 ## Platform heels
 
 ![Platform heels](images/platform.svg)

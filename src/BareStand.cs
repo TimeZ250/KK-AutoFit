@@ -191,6 +191,7 @@ namespace KKAutoFit
         }
         bool measured;
         bool applied;
+        internal bool Shown { get { return applied && last==Time.frameCount; } }
         float next;
         int last=-1;
         internal string Status="";

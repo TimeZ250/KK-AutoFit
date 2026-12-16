@@ -9,7 +9,7 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("KK AutoFit")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 namespace KKAutoFit
 {
@@ -33,7 +33,7 @@ namespace KKAutoFit
         void LateUpdate() { FitPlugin.ShowShoes();MakerViewport.Begin(); }
     }
 
-    [BepInPlugin(Id,"KK AutoFit","1.0.0")]
+    [BepInPlugin(Id,"KK AutoFit","1.0.1")]
     [BepInDependency("marco.kkapi",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.bepis.bepinex.extendedsave",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.essu.stiletto",BepInDependency.DependencyFlags.SoftDependency)]
@@ -108,7 +108,7 @@ namespace KKAutoFit
             standPass=gameObject.AddComponent<StandPass>();
             GameContext.Init(harmony);
             CardFits.Init(harmony);
-            Logger.LogInfo("KK AutoFit ready | Built-in fitting="+Stiletto13.Native+" | Stiletto 1.3="+(Stiletto13.Info!=null)+" | Card data="+CardFits.Available+" | Pushup="+HasGuard+" | Panel="+hotkey.Value+" | Map="+mapPanel.Value+" | Compare="+mapCompare.Value);
+            Logger.LogInfo("KK AutoFit ready | Built-in fitting="+Stiletto13.Native+" | Stiletto 1.3="+(Stiletto13.Info!=null)+" | Stiletto 2.x="+Stiletto2.Available+" | Card data="+CardFits.Available+" | Pushup="+HasGuard+" | Panel="+hotkey.Value+" | Map="+mapPanel.Value+" | Compare="+mapCompare.Value);
         }
         void OnDestroy()
         {
@@ -156,6 +156,7 @@ namespace KKAutoFit
                 if(c && c.enabled && !c.Paused && c.ChaControl)
                     try
                     {
+                        if(c.V2.Defer(c))continue;
                         if(inMaker && Stand.Value)
                         {
                             // Never mutate bones while KKABMX CollectBaselineCo is still

@@ -105,6 +105,11 @@ namespace KKAutoFit
             Assembly dll=Chainloader.PluginInfos["com.essu.stiletto"].Instance.GetType().Assembly;
             Type t=dll.GetType("Stiletto.HeelInfo");
             if(t==null) return;
+            if(dll.GetName().Version.Major==2)
+            {
+                Native=Stiletto2.Init(t,harmony);
+                return;
+            }
             name=t.GetProperty("heelName",Flags);
             pathProp=t.GetProperty("pathName",Flags);
             animProp=t.GetProperty("animationName",Flags);
@@ -695,7 +700,15 @@ namespace KKAutoFit
             get
             {
                 if(!Ready)return "";
-                if(Preview.Shown)return (Preview.StandingPose?UI.T("站立抬升","Standing lift","立位補正"):UI.T("保留动作高度","Keeping pose height","姿勢の高さを維持"))+Stiletto13.BodyOffset(target);
+                if(Preview.Recent)
+                {
+                    var support=Preview.Support;
+                    if(support.Busy)return UI.T("正在测量支撑脚…","Checking foot contact…","接地を測定中…");
+                    if(support.Lift!=0 || support.Pitch!=0)
+                        return UI.T("当前动作","Current pose","現在のポーズ")+
+                            string.Format("  {0:+0.0;-0.0;0}°  {1:+0.0;-0.0;0} mm",support.Pitch,support.Lift*1000f);
+                    return (Preview.StandingPose?UI.T("站立抬升","Standing lift","立位補正"):UI.T("保留动作高度","Keeping pose height","姿勢の高さを維持"))+Stiletto13.BodyOffset(target);
+                }
                 if(GameContext.Maker)return UI.T("等待编辑器预览","Waiting for Maker preview","プレビュー待機中");
                 if(Time.frameCount-LastPost>2)return UI.T("等待脚部更新","Waiting for foot update","足の更新待ち");
                 byte bits=Stiletto13.ActionBits(target);
@@ -727,6 +740,7 @@ namespace KKAutoFit
         }
         internal void HidePreview(AccessoryFix accessories)
         {
+            Preview.ResetAction();
             // The upper may own a copy of the repaired heel. Unwind in reverse order.
             ResetUpper();
             if(Boot.RequiresToePlate) Boot.Clear();
@@ -747,7 +761,8 @@ namespace KKAutoFit
         internal CardFootPose Card;
         internal string Status="等待鞋子载入", Label="";
         internal bool Ready { get { return target && !string.IsNullOrEmpty(key); } }
-        internal bool Busy { get { return tries>0 || Preview.Remaining!=0; } }
+        internal bool Busy { get { return tries>0 || Preview.Remaining!=0 || Preview.Support.Busy; } }
+        internal bool CanTrack { get { return automatic && !paired && key==baseKey && Card.ScaleZ==0 && Trim.Neutral; } }
         internal float FootScaleValue { get { return footScale; } }
         internal GameObject Object { get { return obj; } }
         internal bool Handles(Component c) { return Ready && target==c && (Stiletto13.Native || Stiletto13.Name(c)==name) && Value.Valid; }
@@ -840,9 +855,10 @@ namespace KKAutoFit
             if(target==comp && obj==shoe && name==shoeName && Bound)
             {
                 Pose now=Stiletto13.Native?Value:Stiletto13.Read(comp);
-                if(!Value.Close(now)) { ResetUpper();Boot.Clear();Plate.Clear();Source="外部调整";FromGeometry=false;tries=0;ContactText="";owned=automatic=false; original=Value=now; Status="已保留外部调整"; }
+                if(!Value.Close(now)) { Preview.ResetAction();ResetUpper();Boot.Clear();Plate.Clear();Source="外部调整";FromGeometry=false;tries=0;ContactText="";owned=automatic=false; original=Value=now; Status="已保留外部调整"; }
                 int stamp=AccessorySole.Stamp(c);
                 if(stamp==mounts)return;
+                Preview.ResetAction();
                 mounts=stamp;
                 string suffix=AccessorySole.KeySuffix(c);
                 string changedKey=suffix.Length==0 ? baseKey : Convert.ToBase64String(
@@ -1325,8 +1341,23 @@ namespace KKAutoFit
                 }
             }
             if(ctrl) ctrl.Accessories.AlignOutliers(c,obj,align,paired);
-            if(!previous && Preview.Basic && tries==0 && ContactText.Length==0) Recheck();
-            if(!Preview.Basic || tries==0 || Time.frameCount<wait) return;
+            if(!Preview.Basic)
+            {
+                // No saved calibration state may straddle two animations.
+                tries=0;ContactText="";
+                if(CanTrack && Preview.Support.TakeSample(Time.frameCount))
+                {
+                    float back,ball,tip,low,slope;
+                    bool wide,rigid,bed,cut;
+                    Contact.ContactMode kind;
+                    bool ok=Contact.Measure(obj,c.transform,out back,out ball,out tip,out low,out wide,out rigid,
+                        false,false,Value.Deep,out bed,out cut,false,out kind,out slope,Preview.Support.Side);
+                    Preview.Support.Observe(ok,back,ball,low,wide,Value.Angle);
+                }
+                return;
+            }
+            if(!previous && tries==0 && ContactText.Length==0) Recheck();
+            if(tries==0 || Time.frameCount<wait) return;
             if(!Stiletto13.Native && !Stiletto13.Read(target).Close(Value)) { tries=0;automatic=false;return; }
             // Measure the rendered sole, not the toe tip. The editor character
             // root is the ground proxy, so reject implausible absolute offsets.

@@ -7,6 +7,7 @@ namespace KKAutoFit
     {
         public ChaControl ChaControl { get; private set; }
         internal readonly ShoeState Shoes=new ShoeState();
+        internal readonly Stiletto2 V2=new Stiletto2();
         internal readonly EyeFix Eyes=new EyeFix();
         internal readonly AccessoryFix Accessories=new AccessoryFix();
         internal readonly BareStand Bare=new BareStand();
@@ -108,6 +109,12 @@ namespace KKAutoFit
         {
             Shoes.Forget();
             if(!Paused) next=0;
+        }
+        internal void ChangeDriver()
+        {
+            Shoes.Reset();
+            Bare.Clear();Legs.Clear();Accessories.ClearTips();
+            ResetMapBase();liftFrame=-1;next=0;
         }
         static int VisibleSlot(ChaControl c)
         {
@@ -248,13 +255,13 @@ namespace KKAutoFit
                 CheckRepairs(c);
                 int hash=Signature(c);
                 if(signature!=hash) { signature=hash;Schedule(false);next=now+.32f; }
-                if(!Paused) Shoes.Tick(c);
+                if(!Paused && !V2.Defer(this)) Shoes.Tick(c);
                 if(!pendingShoeRecheck || now<stable) return;
                 pendingShoeRecheck=false;
                 if(Paused) return;
                 // The initial shoe setup can precede the final body mesh
                 // and scale. Refresh after changes have settled.
-                Shoes.Preview.InvalidateBase();
+                Shoes.Preview.RefreshBase();
                 Shoes.Recheck();
             }
             catch(Exception e) { pendingShoeRecheck=false; next=now+3;FitPlugin.Warn(e); }

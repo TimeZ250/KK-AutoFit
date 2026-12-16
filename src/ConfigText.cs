@@ -107,9 +107,9 @@ namespace KKAutoFit
 
             Func<string> shoes=()=>UI.T("2 鞋类","2 Shoes","2 靴");
             Add("Enabled",shoes,"鞋型自动校正","Auto-fit shoes","靴の自動補正",
-                "根据鞋底形状调整脚踝和高度，可选用 Stiletto 1.3。",
-                "Fit ankle angle and lift to the sole. Stiletto 1.3 is optional.",
-                "靴底に合わせて足首と高さを補正します。Stiletto 1.3 は任意です。");
+                "按鞋底调整脚踝和高度。已有 Stiletto 2.x 调整时由它接管。",
+                "Fit the ankle and height to the sole. Existing Stiletto 2.x adjustments take priority.",
+                "靴底に合わせて足首と高さを補正します。Stiletto 2.x の設定が優先されます。");
             Add("Keep existing",shoes,"优先使用 Stiletto 预设","Prefer Stiletto presets","Stiletto プリセット優先",
                 "以 Stiletto 的非零预设为起点。手动保存的单鞋设定优先。",
                 "Start with nonzero Stiletto presets. Manually saved settings for the shoe take priority.",
@@ -135,9 +135,9 @@ namespace KKAutoFit
                 "Reduce knee bend only in Maker’s basic pose. Preserve bone lengths, foot positions and upper body angle.",
                 "キャラメイクの基本ポーズで両膝の曲がりを抑えます。骨の長さ、足の位置、上半身の角度は保ちます。");
             Add("Maker contact",shoes,"鞋底精算与鞋跟校正","Refine sole contact and heel alignment","接地とヒールの精密補正",
-                "在编辑器基本站姿、大地图和 H 场景中，结合鞋底和附加鞋底微调鞋尖、鞋跟和贴地高度。",
-                "Fine-tune toe angle, heel alignment and ground contact using the sole and any added soles in Maker’s basic pose, on the map and in H scenes.",
-                "キャラメイクの基本ポーズ、マップ、H シーンで追加の靴底も考慮し、つま先の角度、ヒールの傾き、接地位置を微調整します。");
+                "按鞋底校正鞋跟、鞋尖和高度。编辑器其他站姿只临时微调支撑脚的角度和贴地高度。",
+                "Refine heels, toes and height. Other standing poses in Maker get temporary support foot and height adjustments.",
+                "ヒール、つま先、高さを調整します。基本以外の立ち姿では軸足の角度と高さを一時的に補正します。");
             Add("Bare foot contact",shoes,"赤脚基线校准","Barefoot calibration","裸足の高さ調整",
                 "在基本站姿和大地图中根据 ABMX 调整赤脚高度。通常最多调整 65 mm，双脚平稳且同时陷地时最多抬升 180 mm。",
                 "Adjust barefoot height for ABMX in the basic pose and on the map. The usual limit is 65 mm. Lift can reach 180 mm when both feet are steady and below ground.",
