@@ -9,7 +9,7 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("KK AutoFit")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
 
 namespace KKAutoFit
 {
@@ -33,7 +33,7 @@ namespace KKAutoFit
         void LateUpdate() { FitPlugin.ShowShoes();MakerViewport.Begin(); }
     }
 
-    [BepInPlugin(Id,"KK AutoFit","1.0.1")]
+    [BepInPlugin(Id,"KK AutoFit","1.0.2")]
     [BepInDependency("marco.kkapi",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.bepis.bepinex.extendedsave",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.essu.stiletto",BepInDependency.DependencyFlags.SoftDependency)]

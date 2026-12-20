@@ -6,7 +6,7 @@
 
 **[下载安装包](https://github.com/TimeZ250/KK-AutoFit/releases)** · [更多实拍对比](docs/GALLERY.zh-CN.md)
 
-**1.0.1** 新增对 Stiletto 2.4.2 的支持，编辑器里也能在「基本」以外的姿势下微调鞋子。
+**1.0.2** 修复了部分 H 动作循环播放时，高跟鞋在两个角度之间反复跳动的问题。
 
 ![同一双高跟鞋的侧面对比。左图鞋跟穿地，右图鞋跟与前掌落在参考线上。](docs/images/contact.svg)
 

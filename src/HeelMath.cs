@@ -848,20 +848,33 @@ namespace KKAutoFit
 
         internal static byte Resolve(string pathName,string clipName,bool isHScene,
                                      Dictionary<string,byte> clipIndex,Dictionary<string,byte> hCtrlIndex,
-                                     bool isStanding,float anklePitchDeg)
+                                     bool isStanding,float anklePitchDeg,out float ankleWeight)
         {
+            ankleWeight=1f;
             string path=pathName??"";
             string clip=clipName??"";
             if(clip.Length==0) return 0;
-            byte nonStand=anklePitchDeg>22f?ToeOnly:Pose;
             bool isH=isHScene || IsHController(path);
             if(isH)
             {
                 byte sibling;
                 if(hCtrlIndex!=null && path.Length>0 && hCtrlIndex.TryGetValue(path,out sibling) && (sibling&Active)!=0)
                     return sibling;
-                return isStanding?Stand:nonStand;
+                if(isStanding) return Stand;
+                // Crossing the old cutoff during a loop must not remove the entire
+                // heel in one frame. Fade only the inferred, non-standing ankle
+                // correction as the animation points the feet further down.
+                const float start=22f, end=44f;
+                if(anklePitchDeg>=end) { ankleWeight=0f;return ToeOnly; }
+                if(anklePitchDeg>start)
+                {
+                    // Evaluate the remaining weight directly near the toe-only endpoint.
+                    float t=(end-anklePitchDeg)/(end-start);
+                    ankleWeight=t*t*(3f-2f*t);
+                }
+                return Pose;
             }
+            byte nonStand=anklePitchDeg>22f?ToeOnly:Pose;
             if(IsNonStandingClip(clip) || path.StartsWith("cf_suiei",StringComparison.OrdinalIgnoreCase))
                 return nonStand;
             byte matched;

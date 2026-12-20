@@ -26,6 +26,8 @@ namespace KKAutoFit
         internal Component injectedOwner;
         internal string injectedKey;
         internal byte injectedBits;
+        internal int ankleBlendFrame=-1;
+        internal float ankleWeight=1f;
         internal object savedFlags;
         Transform boneBody,cachedHips,cachedKneeL,cachedKneeR;
         internal bool GetPostureBones(out Transform hips,out Transform kneeL,out Transform kneeR)

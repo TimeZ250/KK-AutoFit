@@ -6,7 +6,7 @@ KK AutoFit adjusts ankle angle, toe bend and standing height when you change sho
 
 **[Download KK AutoFit](https://github.com/TimeZ250/KK-AutoFit/releases)** · [See more in-game examples](docs/GALLERY.md)
 
-**1.0.1** adds support for Stiletto 2.4.2 and lets you fine-tune shoes in any Maker pose.
+**1.0.2** fixes a sudden change in ankle angle that could make high heels snap back and forth during looping H animations.
 
 ![The same shoe in Maker. On the left the heel sinks through the floor. On the right both the heel and forefoot meet the guide line.](docs/images/contact.svg)
 

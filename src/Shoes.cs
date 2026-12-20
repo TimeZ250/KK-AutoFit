@@ -158,6 +158,9 @@ namespace KKAutoFit
             MethodInfo preRead=t.GetMethod("OnPreRead",Flags);
             if(preRead!=null)
             {
+                var getAngle=t.GetMethod("get_AngleA",Flags);
+                if(getAngle!=null && getAngle.ReturnType==typeof(Quaternion))
+                    harmony.Patch(getAngle,postfix:new HarmonyMethod(typeof(Stiletto13),"BlendAnkle"));
                 harmony.Patch(preRead,
                     prefix:new HarmonyMethod(typeof(Stiletto13),"BeforePreRead"),
                     postfix:new HarmonyMethod(typeof(Stiletto13),"AfterPreRead"));
@@ -287,6 +290,17 @@ namespace KKAutoFit
             anklePitchDeg=.5f*(Mathf.DeltaAngle(0f,fl.localEulerAngles.x)+Mathf.DeltaAngle(0f,fr.localEulerAngles.x));
             return true;
         }
+        // Scale only the effective rotation. Keep the fitted angle, card and
+        // Stiletto preset untouched, even if the animation is interrupted.
+        static int blendedFrame=-1;
+        static void BlendAnkle(Component __instance,ref Quaternion __result)
+        {
+            if(blendedFrame!=Time.frameCount || !__instance) return;
+            var ctl=__instance.GetComponent<FitController>();
+            if(ctl && ctl.ankleBlendFrame==Time.frameCount && ctl.injectedOwner==__instance &&
+               ctl.injectedKey==(string)keyProp.GetValue(__instance,null) && ActionBits(__instance)==ctl.injectedBits)
+                __result=Quaternion.Slerp(Quaternion.identity,__result,ctl.ankleWeight);
+        }
         // Outside Maker and Studio, fill in missing Stiletto action flags (0,0,0,0,0)
         // for MainGame Map, ADV dialogue, and Free-H / Story-H without overwriting
         // Stiletto's own tuned entries or mutating _flags.txt on disk.
@@ -337,13 +351,18 @@ namespace KKAutoFit
                     ctl.AutoStand=isStanding;
                 }
                 else anklePitchDeg=0f;
-                byte resolved=FlagRule.Resolve(path,clip,isHScene,clipIndex,hCtrlIndex,isStanding,anklePitchDeg);
+                float weight;
+                byte resolved=FlagRule.Resolve(path,clip,isHScene,clipIndex,hCtrlIndex,isStanding,anklePitchDeg,out weight);
                 if((resolved&FlagRule.Active)!=0)
                 {
                     flags.SetValue(__instance,boxedFlags[resolved&31]);
                     ctl.LastAutoKey=ctl.injectedKey=key;
                     ctl.injectedOwner=__instance;
                     ctl.injectedBits=(byte)(resolved&31);
+                    ctl.ankleWeight=weight;
+                    ctl.ankleBlendFrame=-1;
+                    if(weight<1f && (resolved&FlagRule.Ankle)!=0)
+                        blendedFrame=ctl.ankleBlendFrame=Time.frameCount;
                     ctl.savedFlags=row;
                 }
             }

@@ -268,10 +268,11 @@ namespace KKAutoFit
             }
             if(!tracked)Support=new MakerSupport();
             bool nativeScene=native && sceneMode;
+            float ankleWeight=1f;
             if(nativeScene)
             {
                 // No Stiletto action table is present. Use the live pose, including toe-only motions.
-                bits=FlagRule.Resolve(asset,clipName,ctl.SceneName=="H",null,null,liftAllowed,pitch);
+                bits=FlagRule.Resolve(asset,clipName,ctl.SceneName=="H",null,null,liftAllowed,pitch,out ankleWeight);
                 if(bits==0)bits=liftAllowed?FlagRule.Stand:FlagRule.Pose;
                 liftAllowed=(bits&FlagRule.Height)!=0;
             }
@@ -333,16 +334,17 @@ namespace KKAutoFit
             float angleR=basic?pose.Angle:FlagRule.ClampPoseAnkle(Mathf.DeltaAngle(0f,before[1].eulerAngles.x),pose.Angle);
             for(int j=0;j<bones.Length;j++)
             {
-                float sign=j==0?1f:-1f;
+                float turnScale=j==0?ankleWeight:-ankleWeight;
                 float ang=(j==0 || j==2)?angleL:angleR;
                 // Mask each local delta separately. A toe-only action must retain
                 // its relative rotation even when the ankle is not driven.
-                float toeDelta=toeOn?pose.Toe-(ankleOn?ang:pose.Angle):0f;
+                float toeDelta=toeOn?pose.Toe-(ankleOn?Mathf.Lerp(pose.Angle,ang,ankleWeight):pose.Angle):0f;
+                ang*=ankleWeight;
                 // Rotate the shoe as one piece. Leave the relative toe curl and
                 // the lifted leg's ankle completely out of the contact solve.
                 if(j<2 && (Support.Side==MakerSupport.Both || Support.Side==(j==0?MakerSupport.Left:MakerSupport.Right)))
                     ang+=Support.Pitch;
-                after[j]=j<2?(ankleOn?before[j]*Quaternion.Euler(0,sign*trim.Turn,sign*trim.Roll)*Quaternion.Euler(ang,0,0):before[j])
+                after[j]=j<2?(ankleOn?before[j]*Quaternion.Euler(0,turnScale*trim.Turn,turnScale*trim.Roll)*Quaternion.Euler(ang,0,0):before[j])
                             :before[j]*Quaternion.Euler(toeDelta,0,0);
                 newPosition[j]=oldPosition[j]+(j<2?before[j]*Vector3.forward*trim.FootZ:Vector3.up*trim.ToeY)*.001f;
                 // ABMX applies the card's offset in parent space. Its Z scale
