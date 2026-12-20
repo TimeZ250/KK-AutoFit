@@ -56,7 +56,7 @@ AutoFit runs when you change shoes. To fine-tune a pair, use **‹ ›** in the 
 | Maker · Other poses | `Left Ctrl` + `F8` | Once the stance settles, AutoFit can temporarily adjust the supporting ankle and overall height. It preserves raised feet and tiptoe poses. Sitting, kneeling and lying poses ignore **Lift**. |
 | Map | `Left Ctrl` + `\` | No need to load the card in Maker first. AutoFit reuses a matching fit or measures the shoes on the spot. Standing, walking and running animations can use the extra shoe height. |
 | Studio | `Left Ctrl` + `F8` | Turn **both FK and IK off** for automatic fitting. Enabling either removes AutoFit’s shoe correction for that character to preserve your pose. |
-| Free H | `Left Ctrl` + `F8` | The animation determines whether to apply lift. In non-standing poses, AutoFit usually adjusts only the feet and keeps the original height. |
+| Free H | `Left Ctrl` + `F8` | Seated poses usually keep their original height. When both legs are tucked up and both feet are well off the ground, AutoFit suspends body lift from Stiletto 1.3. Turn off **Adapt to the current animation** to use the original preset. |
 
 **In Maker**, enable **Maker pose preview** to adjust foot rotation, roll, depth, toe height and toe length in any pose. AutoFit omits temporary adjustments labeled **Current pose** in **Details** when saving a fit.
 

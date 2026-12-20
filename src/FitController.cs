@@ -52,6 +52,29 @@ namespace KKAutoFit
             hips=cachedHips;kneeL=cachedKneeL;kneeR=cachedKneeR;
             return hips && kneeL && kneeR;
         }
+        // Called after SamplePosture, with the original pre-lift ankle positions.
+        // In H a seated actor can have both shins upright and both feet near
+        // the floor. Require support from the same leg that reaches the floor.
+        internal bool StandingForLift(float hipsY,float lFootY,float rFootY,float lKneeY,float rKneeY,
+                                      float lUpY,float rUpY,bool wasStanding)
+        {
+            float scale=Shoes.FootScaleValue;
+            if(!FlagRule.IsStandingOrSingleLeg(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,scale,wasStanding))
+                return false;
+            if(SceneName!="H") return true;
+            float reach=(wasStanding?.16f:.14f)*Mathf.Clamp(scale,.55f,1.8f);
+            return (lFootY<=reach && SupportsLift(cachedKneeL,lUpY,wasStanding)) ||
+                   (rFootY<=reach && SupportsLift(cachedKneeR,rUpY,wasStanding));
+        }
+        bool SupportsLift(Transform knee,float footUp,bool wasStanding)
+        {
+            // Keep flat-footed crouches. With an inclined foot, check how much
+            // of the thigh points down, independent of stature and leg length.
+            if(footUp>=(wasStanding?.94f:.96f)) return true;
+            if(!knee || !knee.parent) return false;
+            Vector3 thigh=ChaControl.transform.InverseTransformVector(knee.parent.position-knee.position);
+            return thigh.normalized.y>=(wasStanding?.50f:.60f);
+        }
         internal void ClearMapHeight()
         {
             MapIdleSupport=new IdleSupport();

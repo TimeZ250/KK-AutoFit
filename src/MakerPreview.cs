@@ -247,7 +247,7 @@ namespace KKAutoFit
                     {
                         pitch=anklePitchDeg;
                         float fs=ctl.Shoes.FootScaleValue;
-                        liftAllowed=FlagRule.IsStandingOrSingleLeg(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,fs,wasStanding);
+                        liftAllowed=ctl.StandingForLift(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,wasStanding);
                         levelStand=FlagRule.IsLevelStanding(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,fs);
                         if(action && liftAllowed && FitPlugin.Refine.Value && (ctl.Shoes.CanTrack || Support.Side!=0))
                         {

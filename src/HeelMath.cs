@@ -807,12 +807,27 @@ namespace KKAutoFit
             return leftPlanted || rightPlanted;
         }
 
+        // The actor root is not a floor plane. Both ankles must be high AND
+        // both legs folded before suppressing lift from an existing H preset.
+        // Leave extended legs on raised surfaces and single-leg support alone.
+        internal static bool FoldedInAir(float hipsY,float lFootY,float rFootY,float lKneeY,float rKneeY,
+                                         float footScale,bool held)
+        {
+            float fs=Math.Max(.55f,Math.Min(1.8f,footScale));
+            float lowest=Math.Min(lFootY,rFootY);
+            return lowest>(held?.26f:.35f)*fs &&
+                   hipsY-lowest<(held?.52f:.46f)*fs &&
+                   Math.Max(lKneeY-lFootY,rKneeY-rFootY)<(held?.33f:.28f)*fs;
+        }
+
         // Caps additive ankle pitch on non-basic poses when the animation itself
         // already points that foot strongly downward (tiptoe/ballet), preventing
         // over-extension while keeping flat/dorsiflexed feet at full poseAngle.
         internal static float ClampPoseAnkle(float animAnkleX,float poseAngle)
         {
-            if(poseAngle<=0f || animAnkleX<=15f) return poseAngle;
+            // The ceiling already gives the animation up to 12 degrees of
+            // free pitch. A separate 15-degree gate made the correction snap.
+            if(poseAngle<=0f || animAnkleX<=0f) return poseAngle;
             float ceiling=Math.Min(KKAutoFit.Pose.MaxAngle,poseAngle+12f);
             float room=Math.Max(0f,ceiling-animAnkleX);
             return Math.Min(poseAngle,room);

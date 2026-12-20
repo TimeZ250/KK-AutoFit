@@ -346,8 +346,7 @@ namespace KKAutoFit
                 if(SamplePosture(c,__instance,origin,ctl,out hipsY,out lFootY,out rFootY,
                                  out lKneeY,out rKneeY,out lUpY,out rUpY,out anklePitchDeg))
                 {
-                    isStanding=FlagRule.IsStandingOrSingleLeg(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,
-                                                              ctl.Shoes.FootScaleValue,ctl.AutoStand);
+                    isStanding=ctl.StandingForLift(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,ctl.AutoStand);
                     ctl.AutoStand=isStanding;
                 }
                 else anklePitchDeg=0f;
@@ -368,12 +367,26 @@ namespace KKAutoFit
             }
             catch(Exception e) { FitPlugin.Warn(e); }
         }
-        // In MainGame maps (outside Maker, Studio and H), apply the character's
-        // measured bare-foot baseline offset on top of Stiletto's standing height.
+        // Stiletto 1.3 writes body.localPosition in OnPreRead, before IK. Its
+        // editor can save the current flags, so never clear a preset's HEIGHT bit.
+        static void CheckAirLift(ChaControl c,FitController ctl,Component driver,Transform origin)
+        {
+            if(!FitPlugin.AutoFlags.Value || !(bool)worn.GetValue(driver) ||
+               !ctl.Shoes.Handles(driver) || Suppressed(driver)) return;
+            Vector3 offset=origin.localPosition;
+            if(offset.y<=0f || !Mathf.Approximately(offset.y,((Vector3)height.GetValue(driver)).y)) return;
+            float hip,l,r,kl,kr,ul,ur,pitch;
+            if(!SamplePosture(c,driver,origin,ctl,out hip,out l,out r,out kl,out kr,out ul,out ur,out pitch)) return;
+            int frame=Time.frameCount;
+            if(!FlagRule.FoldedInAir(hip,l,r,kl,kr,ctl.Shoes.FootScaleValue,ctl.Shoes.AirLiftFrame>=frame-1)) return;
+            offset.y=0f;
+            origin.localPosition=offset;
+            ctl.Shoes.AirLiftFrame=frame;
+        }
         static void AfterPreRead(Component __instance)
         {
-            if(!FitPlugin.Running || !FitPlugin.Heels.Value || !FitPlugin.Bare.Value || !__instance) return;
-            if(GameContext.Maker || !GameContext.MainGame) return;
+            if(!FitPlugin.Running || !FitPlugin.Heels.Value || !__instance) return;
+            if(GameContext.Maker || GameContext.Studio) return;
             try
             {
                 if(worn==null || bodyField==null || flags==null || active==null || heightOn==null || kneeBend==null) return;
@@ -382,9 +395,14 @@ namespace KKAutoFit
                 var ctl=__instance.GetComponent<FitController>();
                 if(!ctl || ctl.Paused || !ctl.enabled || !ctl.ChaControl || !ctl.ChaControl.loadEnd) return;
                 var c=ctl.ChaControl;
-                if(ctl.SceneName=="H") return;
                 var origin=bodyField.GetValue(__instance) as Transform;
                 if(!origin) return;
+                if(ctl.SceneName=="H")
+                {
+                    CheckAirLift(c,ctl,__instance,origin);
+                    return;
+                }
+                if(!FitPlugin.Bare.Value || !GameContext.MainGame) return;
                 MeasureMapBase(c,ctl,__instance,origin,null);
                 if(Mathf.Abs(ctl.MapBaseLift)>=.003f)
                 {
@@ -706,6 +724,7 @@ namespace KKAutoFit
         internal readonly RearPlate Plate=new RearPlate();
         internal string Source="";
         internal int LastPost=-100;
+        internal int AirLiftFrame=-100;
         Studio.OCIChar studioActor;
         internal bool Controlled(ChaControl c)
         {
@@ -732,8 +751,9 @@ namespace KKAutoFit
                 if(Time.frameCount-LastPost>2)return UI.T("等待脚部更新","Waiting for foot update","足の更新待ち");
                 byte bits=Stiletto13.ActionBits(target);
                 if((bits&FlagRule.Active)==0)return UI.T("当前动作未启用校正","Inactive for this action","現在の動作では補正なし");
+                bool lift=(bits&FlagRule.Height)!=0 && AirLiftFrame<Time.frameCount-1;
                 string on=UI.T("开","on","オン"),off=UI.T("关","off","オフ");
-                return UI.T("脚踝 ","Ankle ","足首 ")+((bits&FlagRule.Ankle)!=0?on:off)+UI.T(" / 抬升 "," / Lift "," / 高さ ")+((bits&FlagRule.Height)!=0?on:off)+Stiletto13.BodyOffset(target);
+                return UI.T("脚踝 ","Ankle ","足首 ")+((bits&FlagRule.Ankle)!=0?on:off)+UI.T(" / 抬升 "," / Lift "," / 高さ ")+(lift?on:off)+Stiletto13.BodyOffset(target);
             }
         }
         internal float SolveMs;
@@ -791,7 +811,7 @@ namespace KKAutoFit
         {
             Contact.InvalidateAtlas();
             ResetUpper();
-            Boot.Clear();Plate.Clear();studioActor=null;LastPost=-100;Source="";SolveMs=0;FromGeometry=false;Preview.Clear();target=null;obj=null;key=baseKey=null;owned=toeStepped=false;Value=new Pose();
+            Boot.Clear();Plate.Clear();studioActor=null;LastPost=AirLiftFrame=-100;Source="";SolveMs=0;FromGeometry=false;Preview.Clear();target=null;obj=null;key=baseKey=null;owned=toeStepped=false;Value=new Pose();
             footScale=1f;abmxPitch=0f;
             explicitCheck=bypassSaved=false;wearer=null;cardIndex=-1;fingerprint=null;
             tries=0;ContactText="";paired=flat=automatic=cacheSeed=localSupport=false;Trim=new ShoeTrim();Card=new CardFootPose();
