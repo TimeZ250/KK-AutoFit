@@ -861,6 +861,21 @@ namespace KKAutoFit
                 (allowElevated && minFoot<=MapElevationLimit+.055f*fs));
         }
 
+        // Inferred poses use the same continuous falloff in every scene.
+        // A configured action bypasses this path and keeps its full weight.
+        internal static byte NonStanding(float pitch,out float weight)
+        {
+            const float start=22f,end=44f;
+            if(pitch>=end) { weight=0f;return ToeOnly; }
+            weight=1f;
+            if(pitch>start)
+            {
+                float t=(end-pitch)/(end-start);
+                weight=t*t*(3f-2f*t);
+            }
+            return Pose;
+        }
+
         internal static byte Resolve(string pathName,string clipName,bool isHScene,
                                      Dictionary<string,byte> clipIndex,Dictionary<string,byte> hCtrlIndex,
                                      bool isStanding,float anklePitchDeg,out float ankleWeight)
@@ -873,25 +888,15 @@ namespace KKAutoFit
             if(isH)
             {
                 byte sibling;
-                if(hCtrlIndex!=null && path.Length>0 && hCtrlIndex.TryGetValue(path,out sibling) && (sibling&Active)!=0)
+                // A sibling is only a hint. Never import lift or knee bend
+                // from a standing animation into an unsupported pose.
+                if(hCtrlIndex!=null && path.Length>0 && hCtrlIndex.TryGetValue(path,out sibling) &&
+                   (sibling&Active)!=0 && (isStanding || (sibling&(Height|Knee))==0))
                     return sibling;
-                if(isStanding) return Stand;
-                // Crossing the old cutoff during a loop must not remove the entire
-                // heel in one frame. Fade only the inferred, non-standing ankle
-                // correction as the animation points the feet further down.
-                const float start=22f, end=44f;
-                if(anklePitchDeg>=end) { ankleWeight=0f;return ToeOnly; }
-                if(anklePitchDeg>start)
-                {
-                    // Evaluate the remaining weight directly near the toe-only endpoint.
-                    float t=(end-anklePitchDeg)/(end-start);
-                    ankleWeight=t*t*(3f-2f*t);
-                }
-                return Pose;
+                return isStanding?Stand:NonStanding(anklePitchDeg,out ankleWeight);
             }
-            byte nonStand=anklePitchDeg>22f?ToeOnly:Pose;
             if(IsNonStandingClip(clip) || path.StartsWith("cf_suiei",StringComparison.OrdinalIgnoreCase))
-                return nonStand;
+                return NonStanding(anklePitchDeg,out ankleWeight);
             byte matched;
             if(clipIndex!=null && clipIndex.TryGetValue(clip,out matched) && (matched&Active)!=0)
                 return matched;
@@ -902,9 +907,7 @@ namespace KKAutoFit
                 if(clipIndex.TryGetValue(med,out matched) && (matched&Active)!=0)
                     return matched;
             }
-            if(IsStandingMapClip(clip)) return Stand;
-            if(IsMapController(path)) return isStanding?Stand:nonStand;
-            return isStanding?Stand:nonStand;
+            return IsStandingMapClip(clip) || isStanding?Stand:NonStanding(anklePitchDeg,out ankleWeight);
         }
     }
 }

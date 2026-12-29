@@ -22,7 +22,7 @@ namespace KKAutoFit
         internal MapBaseSamples MapSamples;
         internal IdleSupport MapIdleSupport;
         internal bool AutoStand;
-        internal string LastAutoKey="";
+        internal string LastGuiKey;
         internal Component injectedOwner;
         internal string injectedKey;
         internal byte injectedBits;
@@ -83,7 +83,7 @@ namespace KKAutoFit
         internal void ResetMapBase()
         {
             ClearMapHeight();
-            AutoStand=false;LastAutoKey="";
+            AutoStand=false;LastGuiKey=null;
         }
         float next,stable;
         int signature;
@@ -108,7 +108,7 @@ namespace KKAutoFit
         {
             if(injectedOwner || savedFlags!=null) Stiletto13.ReleaseFlags(this);
             AutoStand=false;
-            LastAutoKey="";
+            LastGuiKey=null;
         }
         int liftFrame=-1;
         float displayedLift;
@@ -149,7 +149,7 @@ namespace KKAutoFit
             var shoe=c.objClothes[i];
             return shoe && shoe.activeInHierarchy?shoe.GetInstanceID():0;
         }
-        bool pendingShoeRecheck;
+        bool pendingShoeTick,pendingShoeRecheck;
         internal string Title
         {
             get { return ChaControl && ChaControl.fileParam!=null ? ChaControl.fileParam.fullname : UI.T("角色","Character","キャラ"); }
@@ -202,11 +202,11 @@ namespace KKAutoFit
             ResetMapBase();
             ClearRepairs();
             try { Shoes.Reset(); } catch(Exception e) { FitPlugin.Warn(e); }
-            pendingShoeRecheck=false;
+            pendingShoeTick=pendingShoeRecheck=false;
         }
         internal void Schedule(bool shoes)
         {
-            if(shoes) { Shoes.Reset(); ClearRepairs(); ResetMapBase(); }
+            if(shoes) { pendingShoeTick=false; Shoes.Reset(); ClearRepairs(); ResetMapBase(); }
             else { Bare.Clear();Shoes.ResetUpper(); ResetMapBase(); }
             pendingShoeRecheck=true;
             stable=Time.realtimeSinceStartup+.68f;
@@ -280,10 +280,28 @@ namespace KKAutoFit
                 CheckRepairs(c);
                 int hash=Signature(c);
                 if(signature!=hash) { signature=hash;Schedule(false);next=now+.32f; }
-                if(!Paused && !V2.Defer(this)) Shoes.Tick(c);
-                if(!pendingShoeRecheck || now<stable) return;
-                pendingShoeRecheck=false;
-                if(Paused) return;
+                pendingShoeTick=!Paused;
+            }
+            catch(Exception e) { pendingShoeTick=pendingShoeRecheck=false; next=now+3;FitPlugin.Warn(e); }
+        }
+        // KKABMX finishes collecting its baseline at end of frame and only
+        // applies the new scale in the following LateUpdate. Consume the
+        // scheduled scan once, after that pass and before our own preview.
+        internal void TickShoes()
+        {
+            if(!pendingShoeTick) return;
+            ChaControl c=ChaControl;
+            if(!c || !c.loadEnd || c.fileStatus==null || c.objClothes==null || !c.objBodyBone ||
+               AbmxBridge.NeedsBaseline(c)) return;
+            pendingShoeTick=false;
+            float now=Time.realtimeSinceStartup;
+            try
+            {
+                Shoes.Tick(c);
+                bool scaleChanged=Shoes.RefreshScale(c);
+                if(scaleChanged) ClearMapHeight();
+                if(!scaleChanged && (!pendingShoeRecheck || now<stable)) return;
+                if(now>=stable) pendingShoeRecheck=false;
                 // The initial shoe setup can precede the final body mesh
                 // and scale. Refresh after changes have settled.
                 Shoes.Preview.RefreshBase();

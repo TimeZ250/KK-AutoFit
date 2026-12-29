@@ -246,6 +246,7 @@ namespace KKAutoFit
             }
             Fingerprint=Stamp(v,w);
             source=m;owner=r;copy=UnityEngine.Object.Instantiate(m);copy.name=m.name;
+            copy.hideFlags=HideFlags.DontSave;
             copy.vertices=v;if(normal.Length==v.Length)copy.normals=normal;
             if(tangent.Length==v.Length)copy.tangents=tangent;
             copy.RecalculateBounds();Show(true);

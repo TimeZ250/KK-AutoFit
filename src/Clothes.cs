@@ -19,9 +19,10 @@ namespace KKAutoFit
                 if(copy) UObj.Destroy(copy);
             }
         }
-        static void Assign(SkinnedMeshRenderer r,Mesh m)
+        internal static void Assign(SkinnedMeshRenderer r,Mesh m)
         {
             int count=Math.Min(r.sharedMesh.blendShapeCount,m.blendShapeCount);
+            if(count==0) { r.sharedMesh=m;return; }
             float[] saved=new float[count];
             for(int i=0;i<count;i++) saved[i]=r.GetBlendShapeWeight(i);
             r.sharedMesh=m;

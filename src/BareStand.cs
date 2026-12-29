@@ -288,7 +288,8 @@ namespace KKAutoFit
             float rKneeY=c.transform.InverseTransformPoint(kr.position).y-bodyY;
             float lUpY=c.transform.InverseTransformDirection(fl.up).y;
             float rUpY=c.transform.InverseTransformDirection(fr.up).y;
-            return FlagRule.IsStandingOrSingleLeg(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,ctl.Shoes.FootScaleValue,wasStanding);
+            float scale=ShoeMesh.MeasureFootScale(c.transform,fl,fr);
+            return FlagRule.IsStandingOrSingleLeg(hipsY,lFootY,rFootY,lKneeY,rKneeY,lUpY,rUpY,scale,wasStanding);
         }
         internal void Render(ChaControl c)
         {
@@ -326,7 +327,7 @@ namespace KKAutoFit
             {
                 Vector3 shift=origin.parent.InverseTransformVector(c.transform.TransformVector(targetHeight*Vector3.up));
                 before=origin.localPosition;after=before+shift;origin.localPosition=after;applied=true;
-                Status=string.Format("赤脚 · 沿用站姿基准 {0:+0.0;-0.0;0} mm",targetHeight*1000f);
+                Status="赤脚 · 沿用站姿基准";
             }
             else Status=measured?"赤脚 · 双脚已贴地":"赤脚 · 切回「基本」可测基线";
         }

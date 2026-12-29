@@ -9,7 +9,7 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("KK AutoFit")]
-[assembly: AssemblyVersion("1.0.2.2")]
+[assembly: AssemblyVersion("1.0.3.0")]
 
 namespace KKAutoFit
 {
@@ -33,12 +33,12 @@ namespace KKAutoFit
         void LateUpdate() { FitPlugin.ShowShoes();MakerViewport.Begin(); }
     }
 
-    [BepInPlugin(Id,"KK AutoFit","1.0.2.2")]
+    [BepInPlugin(Id,"KK AutoFit","1.0.3")]
     [BepInDependency("marco.kkapi",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.bepis.bepinex.extendedsave",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.essu.stiletto",BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.deathweasel.bepinex.pushup",BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInProcess("Koikatu.exe"),BepInProcess("CharaStudio.exe")]
+    [BepInProcess("Koikatu.exe"),BepInProcess("Koikatsu Party.exe"),BepInProcess("CharaStudio.exe")]
     public sealed partial class FitPlugin : BaseUnityPlugin
     {
         internal const string Id="local.kk.autofit";
@@ -127,7 +127,7 @@ namespace KKAutoFit
             return (Heels.Value?1:0)+(Keep.Value?2:0)+(Guard.Value?4:0)+
                 (Floor.Value<<4)+(Change.Value<<24)
                 +(Stand.Value?1L<<31:0)+(Refine.Value?1L<<32:0)+(CardPose.Value?1L<<33:0)+(Straight.Value?1L<<34:0)+(Upper.Value?1L<<35:0)
-                +(AutoFlags.Value?1L<<37:0)+(AutoCache.Value?1L<<38:0);
+                +(Bare.Value?1L<<36:0)+(AutoFlags.Value?1L<<37:0)+(AutoCache.Value?1L<<38:0);
         }
         internal static void Rescan(bool refreshShape)
         {
@@ -157,6 +157,7 @@ namespace KKAutoFit
                     try
                     {
                         if(c.V2.Defer(c))continue;
+                        c.TickShoes();
                         if(inMaker && Stand.Value)
                         {
                             // Never mutate bones while KKABMX CollectBaselineCo is still
@@ -166,16 +167,13 @@ namespace KKAutoFit
                                 // Keep the leg pass alive across shoe swaps and empty slots.
                                 // Re-apply if KKABMX overwrote bones after FinalIK's PostUpdate.
                                 StandLegs.Apply(c.ChaControl);
-                                if(Heels.Value)
+                                if(Heels.Value && c.Shoes.Ready)
                                 {
-                                    if(c.Shoes.Ready)
-                                    {
-                                        c.Bare.Clear();c.Shoes.Render(c.ChaControl);
-                                        if(!c.Shoes.Preview.Shown) c.Shoes.HidePreview(c.Accessories);
-                                    }
-                                    else if(Bare.Value) c.Bare.Render(c.ChaControl);
-                                    else c.Bare.Clear();
+                                    c.Bare.Clear();c.Shoes.Render(c.ChaControl);
+                                    if(!c.Shoes.Preview.Shown) c.Shoes.HidePreview(c.Accessories);
                                 }
+                                else if(Bare.Value) c.Bare.Render(c.ChaControl);
+                                else c.Bare.Clear();
                             }
                         }
                         else if(!inMaker && Heels.Value && c.Shoes.Ready)

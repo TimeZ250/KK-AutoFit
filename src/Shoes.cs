@@ -46,7 +46,7 @@ namespace KKAutoFit
             try
             {
                 Component bc=c.GetComponent(controllerType);
-                if(!bc) return false;
+                if(!bc || (bc is Behaviour && !((Behaviour)bc).isActiveAndEnabled)) return false;
                 if(baselineKnown!=null)
                 {
                     object known=baselineKnown.GetValue(bc);
@@ -324,16 +324,30 @@ namespace KKAutoFit
                 if(shoeWorn && !ctl.Shoes.Handles(__instance)) return;
                 object row=flags.GetValue(__instance);
                 byte current=UnpackFlags(row);
-                string key=keyProp.GetValue(__instance,null) as string;
+                bool editing=guiActive!=null && (bool)guiActive.GetValue(null);
+                if(!editing) ctl.LastGuiKey=null;
                 if(current!=0)
                 {
-                    if(ctl.injectedKey!=key || current!=ctl.injectedBits) ctl.injectedOwner=null;
+                    if(!editing && !ctl.injectedOwner) return;
+                    string configured=keyProp.GetValue(__instance,null) as string;
+                    if(ctl.injectedKey!=configured || current!=ctl.injectedBits) ctl.injectedOwner=null;
+                    if(editing && !ctl.injectedOwner)
+                    {
+                        ctl.LastGuiKey=configured;
+                        sessionMuted.Remove(configured);
+                    }
                     return;
                 }
+                string key=keyProp.GetValue(__instance,null) as string;
                 if(string.IsNullOrEmpty(key)) return;
-                if(guiActive!=null && (bool)guiActive.GetValue(null))
+                if(editing)
                 {
-                    if(ctl.LastAutoKey==key) { sessionMuted.Add(key); ctl.LastAutoKey=""; ctl.injectedOwner=null; return; }
+                    // Only an observed nonzero-to-zero edit of this same preset
+                    // is a mute. The GUI also sees empty flags on clip changes.
+                    if(ctl.LastGuiKey==key) sessionMuted.Add(key);
+                    ctl.LastGuiKey=null;
+                    ctl.injectedOwner=null;
+                    return;
                 }
                 if(sessionMuted.Contains(key)) return;
                 var origin=bodyField.GetValue(__instance) as Transform;
@@ -355,7 +369,7 @@ namespace KKAutoFit
                 if((resolved&FlagRule.Active)!=0)
                 {
                     flags.SetValue(__instance,boxedFlags[resolved&31]);
-                    ctl.LastAutoKey=ctl.injectedKey=key;
+                    ctl.injectedKey=key;
                     ctl.injectedOwner=__instance;
                     ctl.injectedBits=(byte)(resolved&31);
                     ctl.ankleWeight=weight;
@@ -527,7 +541,7 @@ namespace KKAutoFit
         internal static bool Suppressed(Component c)
         {
             if(!c || (guiActive!=null && (bool)guiActive.GetValue(null)))return true;
-            return keyProp!=null && sessionMuted.Contains(keyProp.GetValue(c,null) as string);
+            return sessionMuted.Count!=0 && keyProp!=null && sessionMuted.Contains(keyProp.GetValue(c,null) as string);
         }
         internal static string AnimationNotice(Component c,Pose value)
         {
@@ -564,22 +578,20 @@ namespace KKAutoFit
             if(w.boneIndex3==b) return w.weight3;
             return 0f;
         }
-        internal static float FootScale(ChaControl c,SkinnedMeshRenderer[] rs)
+        internal static float FootScale(ChaControl c,SkinnedMeshRenderer[] rs,float fallback=1f,GameObject shoe=null)
         {
-            if(!c) return 1f;
-            float sum=0f;
-            int count=0;
-            Matrix4x4 fromWorld=c.transform.worldToLocalMatrix;
+            if(!c) return fallback;
             Transform lf=null,rf=null;
             if(c.objBodyBone)
             {
                 Transform body=c.objBodyBone.transform;
-                string prefix="cf_j_root/cf_n_height/cf_j_hips/cf_j_waist01/cf_j_waist02/";
+                const string prefix="cf_j_root/cf_n_height/cf_j_hips/cf_j_waist01/cf_j_waist02/";
                 lf=body.Find(prefix+"cf_j_thigh00_L/cf_j_leg01_L/cf_j_leg03_L/cf_j_foot_L");
                 rf=body.Find(prefix+"cf_j_thigh00_R/cf_j_leg01_R/cf_j_leg03_R/cf_j_foot_R");
                 if(!lf && body.parent) lf=body.parent.Find(prefix+"cf_j_thigh00_L/cf_j_leg01_L/cf_j_leg03_L/cf_j_foot_L");
                 if(!rf && body.parent) rf=body.parent.Find(prefix+"cf_j_thigh00_R/cf_j_leg01_R/cf_j_leg03_R/cf_j_foot_R");
             }
+            if((!lf || !rf) && rs==null && shoe) rs=shoe.GetComponentsInChildren<SkinnedMeshRenderer>(false);
             if((!lf || !rf) && rs!=null)
             {
                 foreach(var r in rs)
@@ -596,11 +608,26 @@ namespace KKAutoFit
                     if(lf && rf) break;
                 }
             }
-            if(lf) { sum+=(fromWorld*lf.localToWorldMatrix).MultiplyVector(Vector3.up).magnitude; count++; }
-            if(rf) { sum+=(fromWorld*rf.localToWorldMatrix).MultiplyVector(Vector3.up).magnitude; count++; }
-            if(count==0) return 1f;
-            float scale=sum/count;
-            return scale>=.5f && scale<=2.2f ? scale : 1f;
+            return MeasureFootScale(c.transform,lf,rf,fallback);
+        }
+        // A world-space up vector changes length when a posed ankle rotates
+        // under a nonuniformly scaled parent. Only use the rig's Y scales.
+        // This also excludes scene scale and our own foot/toe length edits.
+        static float RigScale(Transform root,Transform foot)
+        {
+            float value=1f;
+            for(var bone=foot;bone;bone=bone.parent)
+            {
+                if(bone==root) return Mathf.Abs(value);
+                value*=bone.localScale.y;
+            }
+            return 0f;
+        }
+        internal static float MeasureFootScale(Transform root,Transform lf,Transform rf,float fallback=1f)
+        {
+            float left=RigScale(root,lf),right=RigScale(root,rf);
+            float scale=left>0f && right>0f?(left+right)*.5f:Mathf.Max(left,right);
+            return scale>=.5f && scale<=2.2f ? scale : fallback;
         }
         internal static void Sample(Sole sole,SkinnedMeshRenderer r,int stride=0)
         {
@@ -717,7 +744,9 @@ namespace KKAutoFit
             fit.Shoe=fingerprint;
             CardFits.Remember(wearer,cardIndex,fit);
         }
+        const float ScaleEpsilon=.0001f;
         float footScale=1f, abmxPitch;
+        float? normalizedHeight;
         bool owned, toeStepped, cacheSeed, localSupport;
         internal readonly MakerPreview Preview=new MakerPreview();
         internal readonly HeelPost Boot=new HeelPost();
@@ -812,7 +841,7 @@ namespace KKAutoFit
             Contact.InvalidateAtlas();
             ResetUpper();
             Boot.Clear();Plate.Clear();studioActor=null;LastPost=AirLiftFrame=-100;Source="";SolveMs=0;FromGeometry=false;Preview.Clear();target=null;obj=null;key=baseKey=null;owned=toeStepped=false;Value=new Pose();
-            footScale=1f;abmxPitch=0f;
+            footScale=1f;abmxPitch=0f;normalizedHeight=null;sceneHeel=false;
             explicitCheck=bypassSaved=false;wearer=null;cardIndex=-1;fingerprint=null;
             tries=0;ContactText="";paired=flat=automatic=cacheSeed=localSupport=false;Trim=new ShoeTrim();Card=new CardFootPose();
         }
@@ -828,7 +857,29 @@ namespace KKAutoFit
             if(!target || !p.Valid || (!Stiletto13.Native && Stiletto13.Name(target)!=name)) return;
             ResetUpper();
             if(!Stiletto13.Native) Stiletto13.Write(target,p);
-            owned=true; Value=p; Status=status;
+            owned=true; Value=p; Status=status;normalizedHeight=null;
+        }
+        float CurrentScale() { return ShoeMesh.FootScale(wearer,null,footScale,obj); }
+        // ABMX sliders can change the rig without changing shapeValueBody,
+        // the shoe slot or any accessory stamp. Sample on the normal scan.
+        internal bool RefreshScale(ChaControl c)
+        {
+            if(!Ready || c!=wearer) return false;
+            float scale=CurrentScale();
+            if(Math.Abs(scale-footScale)<ScaleEpsilon) return false;
+            float previous=footScale;
+            footScale=scale;
+            // Keep external presets and unsaved manual adjustments absolute.
+            // Retain the unclamped height across consecutive slider edits.
+            if(owned && (normalizedHeight.HasValue || (automatic && original.IsZero)))
+            {
+                float intrinsic=normalizedHeight ?? Value.Height/previous;
+                Pose p=Value;
+                p.Height=Mathf.Clamp((float)Math.Round(intrinsic*scale,4),-.05f,p.HeightLimit);
+                Apply(p,Status);
+                normalizedHeight=intrinsic;
+            }
+            return true;
         }
         internal void Adjust(float angle,float mm,float toe=0)
         {
@@ -854,16 +905,22 @@ namespace KKAutoFit
         }
         internal void Save(bool clear)
         {
-            if(!Ready) return;
+            if(!Ready || (!clear && (!Bound || AbmxBridge.NeedsBaseline(wearer)))) return;
             var lines=new List<string>();
             foreach(string s in FitPlugin.Profiles.Value.Split('|'))
                 if(s.Length>0 && !s.StartsWith(key+":",StringComparison.Ordinal)) lines.Add(s);
-            if(!clear) lines.Add(key+":"+ShoeTrim.StoreProfile(Value,Trim,footScale)+(Plate.Ready?"@p":""));
+            // Saving can precede the next scheduled scan after a slider edit.
+            // Rescale the pose and the divisor together for normalized fits.
+            if(!clear) RefreshScale(wearer);
+            string values=clear?null:ShoeTrim.StoreProfile(Value,Trim,footScale);
+            if(!clear) lines.Add(key+":"+values+(Plate.Ready?"@p":""));
             if(CardFits.Available || bypassSaved)
             {
-                if(clear) Remember(new CardFits.Fit { Override=true });
-                else Remember(new CardFits.Fit { Manual=true,Plate=Plate.Ready,
-                    Values=ShoeTrim.StoreProfile(Value,Trim,footScale) });
+                if(clear)
+                {
+                    if(Bound)CardFits.ClearManual(wearer,cardIndex,fingerprint);
+                }
+                else Remember(new CardFits.Fit { Manual=true,Plate=Plate.Ready,Values=values });
             }
             FitPlugin.Profiles.Value=string.Join("|",lines.ToArray());
             FitPlugin.Rescan(false);
@@ -891,12 +948,19 @@ namespace KKAutoFit
                 if(target)Reset();
                 Status="工作室 · 等待角色就绪或保留 FK / IK 摆姿";return;
             }
+            bool changedMounts=false;
             if(target==comp && obj==shoe && name==shoeName && Bound)
             {
                 Pose now=Stiletto13.Native?Value:Stiletto13.Read(comp);
                 if(!Value.Close(now)) { Preview.ResetAction();ResetUpper();Boot.Clear();Plate.Clear();Source="外部调整";FromGeometry=false;tries=0;ContactText="";owned=automatic=false; original=Value=now; Status="已保留外部调整"; }
                 int stamp=AccessorySole.Stamp(c);
                 if(stamp==mounts)return;
+                // A moved skinned tail can keep both the shoe instance and its sole key.
+                if(GameContext.Maker)
+                {
+                    var ctl=c.GetComponent<FitController>();
+                    if(ctl)ctl.Accessories.ClearTips();
+                }
                 Preview.ResetAction();
                 mounts=stamp;
                 string suffix=AccessorySole.KeySuffix(c);
@@ -915,6 +979,7 @@ namespace KKAutoFit
                     }
                     return;
                 }
+                changedMounts=true;
             }
             Reset();
             SkinnedMeshRenderer[] rs=shoe.GetComponentsInChildren<SkinnedMeshRenderer>(false);
@@ -934,27 +999,28 @@ namespace KKAutoFit
             original=Value=Stiletto13.Native?new Pose():Stiletto13.Read(target);
             wearer=c;cardIndex=CardFits.Index(c,i);
             fingerprint=CardFits.Available?CardFits.Fingerprint(c,i,key,accKeySuffix,rs):key;
-            var saved=CardFits.Lookup(c,cardIndex);
-            bool match=saved!=null && CardFits.Matches(saved.Shoe,fingerprint);
-            bypassSaved=match && saved.Override;
+            var saved=CardFits.Lookup(c,cardIndex,fingerprint);
+            bypassSaved=saved!=null && saved.Override;
             // A different outfit can have a local override for this same shoe.
             // Only use that global fallback if this slot has no record of its own.
-            if(match && saved.Manual && LoadManual(saved.Values,saved.Plate,rs,CardFits.Available))return;
+            if(saved!=null && saved.Manual && LoadManual(saved.Values,saved.Plate,rs,CardFits.Available))return;
             if(saved==null && TryLoadProfile(key,rs))return;
-            if(saved!=null && (!match || saved.Pending || saved.Manual))
+            if(saved!=null && (saved.Pending || saved.Manual))
             {
                 PreparePlate(rs);
                 Fit(rs,c,i,true);
                 return;
             }
-            if(!bypassSaved && !original.IsZero && FitPlugin.Keep.Value)
+            // Stiletto's shoe-only preset cannot identify a newly attached
+            // sole. Card and local profile keys above include the mounts.
+            if(!bypassSaved && !(changedMounts && saved==null && key!=baseKey) && !original.IsZero && FitPlugin.Keep.Value)
             {
                 Source="Stiletto 预设";Status="沿用 Stiletto 参数";
                 if(original.Valid) { automatic=true;Recheck(); }
                 return;
             }
             PreparePlate(rs);
-            if(match && !saved.Manual)
+            if(saved!=null)
             {
                 Pose stored;ShoeTrim unused;bool normalized;
                 if(!Plate.Ready && original.IsZero &&
@@ -991,12 +1057,12 @@ namespace KKAutoFit
             // Respect BSS / CardFootPose if the card itself carries matching foot hints.
             CardFootPose hints;
             if(!entry.Flat && !entry.Paired && !entry.Pose.Deep && c && FitPlugin.CardPose.Value &&
-               CardFootPose.TryRead(c,slot,out hints) &&
+               CardFootPose.TryRead(c,slot,out hints) && hints.CanApply &&
                Math.Abs(hints.Angle-entry.Pose.Angle)<=8f)
                 return false;
             abmxPitch=c?AbmxBridge.FootPitch(c):0f;
             Pose pose=entry.Pose;
-            if(entry.Normalized && Math.Abs(footScale-1f)>.005f)
+            if(entry.Normalized && Math.Abs(footScale-1f)>=ScaleEpsilon)
                 pose.Height=Mathf.Clamp((float)Math.Round(pose.Height*footScale,4),-.05f,pose.HeightLimit);
             if(!entry.Flat && abmxPitch>=4f)
                 pose.Angle=Mathf.Max(0f,(float)Math.Round(pose.Angle-abmxPitch,2));
@@ -1010,6 +1076,7 @@ namespace KKAutoFit
             string tag=fromCard?"随卡测量":entry.Paired?"本机缓存 · 附加鞋底":(entry.Flat?"本机缓存 · 平底":"本机已适配缓存");
             Source=fromCard?"随卡测量":"自动缓存";FromGeometry=false;
             Apply(pose,tag);
+            if(entry.Normalized) normalizedHeight=entry.Pose.Height;
             // Even a verified mesh can be on a different rig. Use its pose
             // immediately, then check the actual feet once Maker has settled.
             automatic=cacheSeed=true;
@@ -1023,6 +1090,12 @@ namespace KKAutoFit
                 return;
             if(!automatic || explicitCheck || localSupport || (paired && key==baseKey) || abmxPitch>=4f ||
                Preview.LocalAdjustment || Value.Height<-.001f) return;
+            // A slider can move between two scans. Reject that contact
+            // sample until the controller has refreshed and rechecked it.
+            if(!Bound || AbmxBridge.NeedsBaseline(wearer) || Math.Abs(CurrentScale()-footScale)>=ScaleEpsilon) return;
+            // A height clipped to this rig's limit is not a reusable estimate.
+            if(!makerVerified && normalizedHeight.HasValue &&
+               Math.Abs(normalizedHeight.Value*footScale-Value.Height)>.0001f) return;
             Pose intrinsic=Value;
             intrinsic.Leg=0f;
             if(!intrinsic.Valid) return;
@@ -1070,17 +1143,20 @@ namespace KKAutoFit
                 PreparePlate(rs);
                 if(!Plate.Ready)return false;
             }
+            float intrinsic=pose.Height;
             if(normalized)pose.Height=Mathf.Clamp((float)Math.Round(pose.Height*footScale,4),-.05f,pose.HeightLimit);
             if(!pose.Valid)return false;
             automatic=cacheSeed=false;tries=0;Source=fromCard?"随卡微调":"手动设定";
-            FromGeometry=false;Trim=trim;Apply(pose,"已保存的鞋型");return true;
+            FromGeometry=false;Trim=trim;Apply(pose,"已保存的鞋型");
+            if(normalized) normalizedHeight=intrinsic;
+            return true;
         }
         internal void Refit(ChaControl c=null)
         {
             Contact.InvalidateAtlas();
             if(!Ready || !Bound || !obj)return;
             if(!c)c=wearer;
-            if(c!=wearer)return;
+            if(c!=wearer || AbmxBridge.NeedsBaseline(c))return;
             bypassSaved=true;
             Remember(new CardFits.Fit {Override=true});
             if(FitPlugin.Cache!=null && !string.IsNullOrEmpty(key)) FitPlugin.Cache.Remove(AutoKey);
@@ -1102,7 +1178,7 @@ namespace KKAutoFit
             return RefineVirtual(rs,c,floorDepth,flat,allowToe,ref fit,out paired,out local);
         }
         static bool RefineVirtual(SkinnedMeshRenderer[] rs,ChaControl c,float floorDepth,
-                                           bool flat,bool allowToe,ref Pose fit,out bool paired,out bool local)
+                                           bool flat,bool allowToe,ref Pose fit,out bool paired,out bool local,float cardScaleZ=0f)
         {
             paired=local=false;
             if(rs==null || rs.Length==0) return false;
@@ -1115,7 +1191,8 @@ namespace KKAutoFit
                 bool steep=checkSole && cur.Angle>=35f;
                 float rear,front,excess,lowest;
                 bool extended,rigidToe,pitchSupport,trimmed;
-                if(!Contact.MeasureVirtual(rs,cur.Angle,cur.Toe,out rear,out front,out excess,out lowest,out extended,out rigidToe,checkSole,steep,cur.Deep,out pitchSupport,out trimmed))
+                if(!Contact.MeasureVirtual(rs,cur.Angle,cur.Toe,out rear,out front,out excess,out lowest,out extended,out rigidToe,
+                                           checkSole,steep,cur.Deep,out pitchSupport,out trimmed,cardScaleZ>0f?cardScaleZ:1f))
                     break;
                 local|=trimmed;
                 // A fitted rigid forefoot already specifies its bearing plane.
@@ -1138,6 +1215,13 @@ namespace KKAutoFit
                 if(rawLift>cur.HeightLimit) break;
                 bool levelOnly=flat && !paired && !extended && !pitchSupport;
                 cur.Height=levelOnly && rawLift<=.002f ? 0f : (float)Math.Round(rawLift,4);
+                // Fixed card pose: solve height once, never iterate its angles.
+                if(cardScaleZ>0f)
+                {
+                    if(paired || !cur.Valid)return false;
+                    fit=cur;
+                    return true;
+                }
                 float err=(levelOnly?0f:Math.Abs(diff))+excess*.0008f;
                 if(err<bestErr && cur.Valid) { bestErr=err;best=cur; }
                 if((levelOnly || Math.Abs(diff)<.0007f) && excess<=0f) break;
@@ -1218,7 +1302,12 @@ namespace KKAutoFit
                         Apply(fallback,sole.Reason);
                     }
                     else Status=sole.Reason;
-                    if((sole.Count>=24 || AccessorySole.Stamp(c)!=0) && Value.Valid) { automatic=true;Recheck(); }
+                    if(Value.Valid && (sole.Count>=24 || AccessorySole.Stamp(c)!=0 ||
+                       (inMaker0 && Contact.CanSampleBaked(rs))))
+                    {
+                        automatic=true;
+                        Recheck();
+                    }
                     return false;
                 }
             }
@@ -1226,28 +1315,38 @@ namespace KKAutoFit
             bool sceneRefined=false;
             bool inMaker=GameContext.Maker;
             bool makerBasic=inMaker && MakerPreview.IsBasic(target);
+            float sceneFloor=floorDepth;
             if((!inMaker || !makerBasic) && FitPlugin.Refine.Value)
             {
                 float measuredBare;
-                float sceneFloor=floorDepth;
                 if(c && Contact.BareDepth(c.rendBody as SkinnedMeshRenderer,out measuredBare))
                     sceneFloor=Mathf.Clamp(measuredBare+(FitPlugin.Floor.Value-40)*.001f,.010f,.060f);
                 bool accPaired;
                 sceneRefined=RefineVirtual(rs,c,sceneFloor,flat,original.IsZero,ref fit,out accPaired,out localSupport);
                 if(accPaired) { paired=true;flat=false; }
             }
-            if(Math.Abs(footScale-1f)>.005f)
-                fit.Height=Mathf.Clamp((float)Math.Round(fit.Height*footScale,4),-.05f,fit.HeightLimit);
             CardFootPose hints;
             // Slots can outlive the shoes. The model pitch must independently
             // support the card. Never put a heel preset on a flat replacement.
             if(!bypassSaved && !flat && !paired && !fit.Deep && !sole.RigidToe && c && FitPlugin.CardPose.Value &&
-               CardFootPose.TryRead(c,slot,out hints) &&
+               CardFootPose.TryRead(c,slot,out hints) && hints.CanApply &&
                Math.Abs(hints.Angle-fit.Angle)<=8f)
             {
-                Card=hints;
-                fit.Angle=Card.Angle;fit.Toe=Card.Toe;
+                Pose hinted=fit;
+                hinted.Angle=hints.Angle;hinted.Toe=hints.Toe;
+                bool hintPaired,hintLocal;
+                // Basic Maker measures the actual posed mesh. Other poses need
+                // a fresh standing height for the card angles before scaling.
+                if((makerBasic && FitPlugin.Stand.Value && FitPlugin.Refine.Value) ||
+                   RefineVirtual(rs,c,sceneFloor,false,original.IsZero,ref hinted,out hintPaired,out hintLocal,hints.ScaleZ))
+                {
+                    Card=hints;
+                    fit=hinted;
+                }
             }
+            float intrinsicHeight=fit.Height;
+            if(Math.Abs(footScale-1f)>=ScaleEpsilon)
+                fit.Height=Mathf.Clamp((float)Math.Round(fit.Height*footScale,4),-.05f,fit.HeightLimit);
             string desc=paired?"附加鞋底 · 自动拟合"
                 :(flat?(fit.Height>0?"平底厚底 · 校正高度":"平底鞋 · 保持脚踝水平")
                 :(sceneRefined && fit.Toe>.5f?"鞋底精算 + 压趾"
@@ -1258,6 +1357,7 @@ namespace KKAutoFit
                 desc="ABMX 已有脚角 · 差值拟合";
             }
             Apply(fit,desc);
+            normalizedHeight=intrinsicHeight;
             automatic=true;
             if(sceneRefined && original.IsZero && Card.ScaleZ==0) SaveAutoCache(false);
             Recheck();
@@ -1273,6 +1373,7 @@ namespace KKAutoFit
         internal void Calibrate() { if(Ready) { Preview.InvalidateBase();automatic=false;BeginCheck(true); } }
         void BeginCheck(bool manual)
         {
+            Contact.InvalidateAtlas();
             ResetUpper();
             Boot.Clear();
             initial=best=Value;bestError=float.MaxValue;toeStepped=false;
@@ -1286,6 +1387,7 @@ namespace KKAutoFit
         {
             get { return original.IsZero || (automatic && original.Valid && original.Angle>=6f && Mathf.Abs(Value.Angle-original.Angle)<=3f); }
         }
+        bool sceneHeel;
         internal void RenderScene(ChaControl c)
         {
             if(!Handles(target) || !obj) return;
@@ -1317,10 +1419,16 @@ namespace KKAutoFit
             }
             Plate.Show(true);
             float effectiveAngle=Value.Angle+(Card.ScaleZ==0?abmxPitch:0f);
-            if(!flat && !paired && Trim.Neutral && CanLevelHeel && Card.ScaleZ==0 &&
-               FitPlugin.Refine.Value && effectiveAngle>=6f && effectiveAngle<=65f)
-                Boot.PrepareVirtual(obj,effectiveAngle,Value.Toe,!original.IsZero);
-            if(Boot.Ready) Boot.Display(true);
+            const byte ankleMask=FlagRule.Active|FlagRule.Ankle;
+            bool level=!flat && !paired && Trim.Neutral && CanLevelHeel && Card.ScaleZ==0 &&
+                FitPlugin.Refine.Value && effectiveAngle>=6f && effectiveAngle<=65f &&
+                (Preview.Shown?Preview.DrivesAnkle:LastPost==Time.frameCount &&
+                 (Stiletto13.ActionBits(target)&ankleMask)==ankleMask);
+            // The upper can wrap either mesh. Unwind it before hiding a post
+            // or preparing one after a toe-only action.
+            if(sceneHeel!=level) { ResetUpper();sceneHeel=level; }
+            if(level) Boot.PrepareVirtual(obj,effectiveAngle,Value.Toe,!original.IsZero);
+            if(Boot.Ready) Boot.Display(level);
             if(FitPlugin.Upper.Value)
             {
                 if(upperWait<0) upperWait=Time.frameCount+4;
@@ -1421,6 +1529,9 @@ namespace KKAutoFit
             {
                 tries=0;ContactText="鞋底测点不足或左右脚差异大，建议手动精调";return;
             }
+            // A GPU-only shoe can fail the bind-pose scan and then yield a
+            // valid posed contact. Do not keep the earlier failure on the panel.
+            if(FromGeometry && Source=="采样不足") Source="现场计算";
             bool bareBall=!attached && mode==Contact.ContactMode.BareBall;
             if(!attached && mode==Contact.ContactMode.Decoration)
             {

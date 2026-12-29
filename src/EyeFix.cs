@@ -14,6 +14,10 @@ namespace KKAutoFit
             internal Renderer Owner;
             internal int Index, Before, After;
             internal Material Source, Copy;
+            internal Shader Shader;
+            internal Color Tint;
+            internal Texture Texture;
+            internal Vector2 Scale,Offset;
         }
         readonly List<Slot> changes=new List<Slot>();
         readonly List<Slot> pending=new List<Slot>();
@@ -42,16 +46,35 @@ namespace KKAutoFit
         static bool Owned(Slot s)
         {
             if(!s.Owner || !s.Copy || s.Copy.renderQueue!=s.After || !s.Source ||
-               s.Source.renderQueue!=s.Before || s.Copy.shader!=s.Source.shader) return false;
+               s.Source.renderQueue!=s.Before || s.Copy.shader!=s.Shader || s.Source.shader!=s.Shader) return false;
             var mats=s.Owner.sharedMaterials;
             return s.Index<mats.Length && mats[s.Index]==s.Copy;
         }
-        static bool MaterialEdited(Material copy,Material source)
+        // The game can update the original while MaterialEditor edits the live
+        // copy. Follow each source property only while the copy still matches
+        // its last value. Never write through to a shared source material.
+        static bool Sync(ref Slot s)
         {
-            if(!copy || !source) return false;
-            if(copy.HasProperty("_Color") && source.HasProperty("_Color") && copy.color!=source.color) return true;
-            if(copy.HasProperty("_MainTex") && source.HasProperty("_MainTex") && copy.mainTexture!=source.mainTexture) return true;
-            return false;
+            Material copy=s.Copy,source=s.Source;
+            bool follow=source && source.shader==s.Shader,edited=false;
+            if(copy.HasProperty("_Color"))
+            {
+                Color tint=follow?source.color:s.Tint;
+                if(tint!=s.Tint && copy.color==s.Tint)copy.color=tint;
+                s.Tint=tint;
+                edited=copy.color!=tint;
+            }
+            if(copy.HasProperty("_MainTex"))
+            {
+                Texture texture=follow?source.mainTexture:s.Texture;
+                Vector2 scale=follow?source.mainTextureScale:s.Scale,offset=follow?source.mainTextureOffset:s.Offset;
+                if(texture!=s.Texture && copy.mainTexture==s.Texture)copy.mainTexture=texture;
+                if(scale!=s.Scale && copy.mainTextureScale==s.Scale)copy.mainTextureScale=scale;
+                if(offset!=s.Offset && copy.mainTextureOffset==s.Offset)copy.mainTextureOffset=offset;
+                s.Texture=texture;s.Scale=scale;s.Offset=offset;
+                edited|=copy.mainTexture!=texture || copy.mainTextureScale!=scale || copy.mainTextureOffset!=offset;
+            }
+            return edited;
         }
         static void Restore(Slot s)
         {
@@ -61,15 +84,23 @@ namespace KKAutoFit
                 var mats=s.Owner.sharedMaterials;
                 if(s.Index<mats.Length && mats[s.Index]==s.Copy)
                 {
-                    // If another editor took over this slot, leave its edits intact.
-                    if(s.Copy.renderQueue!=s.After || !s.Source || s.Copy.shader!=s.Source.shader) return;
-                    // If the user changed eye/liner color or texture while EyeFix was active,
-                    // restore only the render queue instead of wiping edits back to stale Source.
-                    if(MaterialEdited(s.Copy,s.Source)) { s.Copy.renderQueue=s.Before; return; }
-                    mats[s.Index]=s.Source;
-                    s.Owner.sharedMaterials=mats;
+                    if(s.Copy.renderQueue==s.After && s.Copy.shader==s.Shader)
+                    {
+                        if(s.Source && !Sync(ref s))
+                        {
+                            mats[s.Index]=s.Source;
+                            s.Owner.sharedMaterials=mats;
+                        }
+                        else s.Copy.renderQueue=s.Source?s.Source.renderQueue:s.Before;
+                    }
                 }
-                if(Array.IndexOf(mats,s.Copy)>=0) return;
+                if(Array.IndexOf(mats,s.Copy)>=0)
+                {
+                    // An edited or moved copy is still in use. Allow Unity to
+                    // unload it after that renderer eventually releases it.
+                    if(s.Copy.hideFlags==HideFlags.DontSave)s.Copy.hideFlags&=~HideFlags.DontUnloadUnusedAsset;
+                    return;
+                }
             }
             UnityEngine.Object.Destroy(s.Copy);
         }
@@ -89,11 +120,16 @@ namespace KKAutoFit
             if(head!=c.objHead) { Reset();head=c.objHead; }
             if(external) return;
             for(int k=0;k<changes.Count;k++)
-                if(!Owned(changes[k]))
+            {
+                var s=changes[k];
+                if(!Owned(s))
                 {
                     Reset();head=c.objHead;external=true;
                     Status="眼部材质已被修改，保留外部设置";return;
                 }
+                Sync(ref s);
+                changes[k]=s;
+            }
 
             try
             {
@@ -145,6 +181,14 @@ namespace KKAutoFit
                 {
                     var s=pending[i];
                     var mats=s.Owner.sharedMaterials;
+                    s.Shader=s.Source.shader;
+                    if(s.Source.HasProperty("_Color"))s.Tint=s.Source.color;
+                    if(s.Source.HasProperty("_MainTex"))
+                    {
+                        s.Texture=s.Source.mainTexture;
+                        s.Scale=s.Source.mainTextureScale;
+                        s.Offset=s.Source.mainTextureOffset;
+                    }
                     s.Copy=new Material(s.Source);
                     s.Copy.hideFlags=HideFlags.DontSave;
                     changes.Add(s);

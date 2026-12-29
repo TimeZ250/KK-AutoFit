@@ -125,10 +125,14 @@ namespace KKAutoFit
             }
             return null;
         }
-        internal static void EatInput(Rect rect)
+        internal static void EatInput(Rect rect,bool comparing)
         {
             var point=Input.mousePosition;
-            if(rect.Contains(new Vector2(point.x,Screen.height-point.y))) Input.ResetInputAxes();
+            if(!rect.Contains(new Vector2(point.x,Screen.height-point.y))) return;
+            // ResetInputAxes also clears held keys. During a map comparison
+            // consume the pointer event without interrupting the shortcut.
+            if(!comparing) Input.ResetInputAxes();
+            else if(Event.current.isMouse || Event.current.type==EventType.ScrollWheel) Event.current.Use();
         }
     }
 }

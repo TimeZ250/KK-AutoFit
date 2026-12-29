@@ -38,11 +38,13 @@ namespace KKAutoFit
                     (v[1][0]!='H' && v[1][0]!='L') || !Number(v[0],out index) || index>=MaxSlots ||
                     !Number(v[2],out bits) || bits>31 || v[3].Length>220) return null;
                 Pose p;ShoeTrim t;bool norm;
-                if(!ShoeTrim.Read(v[3],out p,out t,out norm) || !p.Valid || !norm) return null;
+                // A valid manual height can exceed the normalized range on a
+                // short rig. StoreProfile then stores the absolute height.
+                if(!ShoeTrim.Read(v[3],out p,out t,out norm) || !p.Valid) return null;
                 var fit=new Fit { Shoe=v[1],Values=v[3],Manual=(bits&1)!=0,Flat=(bits&2)!=0,
                                   Paired=(bits&4)!=0,Plate=(bits&8)!=0,Override=(bits&16)!=0 };
                 if(fit.Manual ? (fit.Flat || fit.Paired) :
-                    (fit.Plate || !t.Neutral || p.Leg!=0 || p.Height<-.002f || (fit.Paired && fit.Flat)
+                    (!norm || fit.Plate || !t.Neutral || p.Leg!=0 || p.Height<-.002f || (fit.Paired && fit.Flat)
                     || !ShoeCache.Reusable(p,fit.Flat))) return null;
                 return fit;
             }
@@ -218,12 +220,21 @@ namespace KKAutoFit
             int n=c.fileStatus.coordinateType;
             return n<0 || n>=MaxSlots/2?-1:n*2+slot-7;
         }
-        internal static Fit Lookup(ChaControl c,int index)
+        internal static Fit Lookup(ChaControl c,int index,string fingerprint)
         {
             if(!c || index<0)return null;
             State state=Find(c.chaFile,Available);
             Fit fit;
-            return state!=null && state.Fits.TryGetValue(index,out fit)?fit:null;
+            // Trying on another shoe must not claim or erase this slot's old fit.
+            return state!=null && state.Fits.TryGetValue(index,out fit) && Matches(fit.Shoe,fingerprint)?fit:null;
+        }
+        internal static void ClearManual(ChaControl c,int index,string fingerprint)
+        {
+            var fit=Lookup(c,index,fingerprint);
+            if(fit==null || (!fit.Manual && !fit.Override))return;
+            var state=Find(c.chaFile,false);
+            state.Fits.Remove(index);
+            state.Changed=true;
         }
         internal static void Remember(ChaControl c,int index,Fit fit)
         {

@@ -125,7 +125,7 @@ namespace KKAutoFit
                 GUI.color=GUI.contentColor=GUI.backgroundColor=Color.white;
                 PanelStyles();
                 rect=GUI.Window(GetInstanceID(),rect,Draw,GUIContent.none,panelStyle);
-                GameContext.EatInput(rect);
+                GameContext.EatInput(rect,comparing!=null);
             }
             finally
             {
@@ -284,7 +284,7 @@ namespace KKAutoFit
             if(Button(T("恢复校正默认值","Reset fit settings","補正設定を初期化")))
             {
                 Heels.Value=Keep.Value=Guard.Value=Stand.Value=Refine.Value=CardPose.Value=Bare.Value=Straight.Value=Upper.Value=AutoFlags.Value=AutoCache.Value=Eyes.Value=Accessories.Value=View.Value=true;
-                Floor.Value=40;Change.Value=22;confirmClear=false;
+                ShareFits.Value=true;Floor.Value=40;Change.Value=22;confirmClear=false;
             }
         }
         float Step(string title,float value,float step,float lo,float hi,string unit,bool zero=true)

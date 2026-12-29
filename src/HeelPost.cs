@@ -24,8 +24,8 @@ namespace KKAutoFit
         internal void Display(bool show)
         {
             if(!Ready)return;
-            if(show && renderer.sharedMesh==original)renderer.sharedMesh=copy;
-            else if(!show && renderer.sharedMesh==copy)renderer.sharedMesh=original;
+            if(show && renderer.sharedMesh==original)Outfit.Assign(renderer,copy);
+            else if(!show && renderer.sharedMesh==copy)Outfit.Assign(renderer,original);
         }
         static float Weight(BoneWeight w,int b)
         {

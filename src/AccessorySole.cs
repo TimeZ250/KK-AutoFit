@@ -373,7 +373,7 @@ namespace KKAutoFit
                 {
                     if(!r || !r.enabled) continue;
                     code=unchecked(code*31+r.GetInstanceID());
-                    if(!maker || !(r is MeshRenderer)) continue;
+                    if(!maker || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
                     // Maker edits update the slot's adjustment nodes in
                     // place. Ignore animated foot and toe rotations.
                     for(Transform t=r.transform;t && t!=ankle;t=t.parent)

@@ -12,6 +12,17 @@ namespace KKAutoFit
     {
         internal float Angle, Toe, Z, ScaleZ;
 
+        // The Stiletto 1.3 scene driver only applies rotations and height.
+        // Keep the geometric fit when it cannot reproduce the entire card pose.
+        internal bool CanApply
+        {
+            get
+            {
+                return Stiletto13.Native || (GameContext.Maker && FitPlugin.Stand.Value) ||
+                       (Math.Abs(Z)<=.00001f && Math.Abs(ScaleZ-1f)<=.00001f);
+            }
+        }
+
         // Bind only the read API. No save callbacks, no assembly reference,
         // and no work on the ordinary shoe path when Extended Save is absent.
         static MethodInfo cardData,coordinateData;

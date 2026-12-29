@@ -23,8 +23,9 @@ namespace KKAutoFit
         internal Transform RightFoot { get { return bones[1]; } }
         Transform origin;
         Vector3 oldHeight,newHeight;
-        int lastFrame=-1,blocked=-1;
+        int lastFrame=-1,blocked=-1,reapplyFrame=-1;
         bool applied;
+        internal bool DrivesAnkle { get; private set; }
         internal bool Basic;
         internal bool StandingPose;
         internal MakerSupport Support;
@@ -122,18 +123,19 @@ namespace KKAutoFit
                 for(int i=0;i<joints.Length;i++) if(!(joints[i].GetValue(info) as Transform)) return true;
                 // Keep neutral height before FinalIK across all Maker poses so
                 // Stiletto never injects pre-IK knee bend or drops non-basic poses.
+                if(preview.Shown) preview.reapplyFrame=Time.frameCount;
                 if(early || preview.blocked!=Time.frameCount)
                 {
                     preview.Undo();
                     ctl.Legs.Undo();
-                    origin.localPosition=Vector3.zero;
+                    if(preview.reapplyFrame!=Time.frameCount)origin.localPosition=Vector3.zero;
                     preview.blocked=Time.frameCount;
                     preview.lastFrame=-1;
                 }
-                // The same callback normally applies Stiletto rotation. Skinning
-                // must see our pose even if script execution order is ignored.
-                // Defer to StandPass(+32000) when KKABMX still needs a clean baseline.
-                if(!early && !AbmxBridge.NeedsBaseline(ctl.ChaControl)) ctl.Shoes.Render(ctl.ChaControl);
+                // Only StandPass may run the contact solve and mesh edits, after
+                // KKABMX. If IK ran late, restore just the pose already shown.
+                if(!early && preview.reapplyFrame==Time.frameCount && !AbmxBridge.NeedsBaseline(ctl.ChaControl))
+                    preview.Show(ctl.ChaControl,info,ctl.Shoes.Object,ctl.Shoes.Value,ctl.Shoes.Trim,ctl.Shoes.Card);
                 return false;
             }
             catch(Exception ex) { FitPlugin.Warn(ex);return true; }
@@ -144,17 +146,31 @@ namespace KKAutoFit
                 && !string.IsNullOrEmpty(state) && (state.StartsWith("Stand_",StringComparison.OrdinalIgnoreCase)
                 || state.StartsWith("Mstand_",StringComparison.OrdinalIgnoreCase));
         }
+        // A later modifier can touch just one axis. Keep that edit, but remove
+        // our remaining offsets before reading the next pose.
+        static void Restore(Transform bone,Vector3 prior,Vector3 shown,bool scale=false)
+        {
+            if((prior-shown).sqrMagnitude==0f)return;
+            Vector3 current=scale?bone.localScale:bone.localPosition;
+            Vector3 restored=current;
+            if(current.x==shown.x)restored.x=prior.x;
+            if(current.y==shown.y)restored.y=prior.y;
+            if(current.z==shown.z)restored.z=prior.z;
+            if((restored-current).sqrMagnitude==0f)return;
+            if(scale)bone.localScale=restored;
+            else bone.localPosition=restored;
+        }
         internal void Undo()
         {
             if(!applied) return;
             applied=false;
-            if(origin && (origin.localPosition-newHeight).sqrMagnitude<1e-12f) origin.localPosition=oldHeight;
+            if(origin) Restore(origin,oldHeight,newHeight);
             for(int j=0;j<bones.Length;j++)
             {
                 if(!bones[j]) continue;
                 if(Quaternion.Angle(bones[j].localRotation,after[j])<.08f) bones[j].localRotation=before[j];
-                if((bones[j].localPosition-newPosition[j]).sqrMagnitude<1e-12f) bones[j].localPosition=oldPosition[j];
-                if((bones[j].localScale-newScale[j]).sqrMagnitude<1e-12f) bones[j].localScale=oldScale[j];
+                Restore(bones[j],oldPosition[j],newPosition[j]);
+                Restore(bones[j],oldScale[j],newScale[j],true);
             }
         }
         internal bool Balance(ref ShoeTrim trim)
@@ -163,7 +179,7 @@ namespace KKAutoFit
             trim.Turn=mirrorYaw;trim.Roll=mirrorRoll;
             return true;
         }
-        internal void Clear() { Undo();Status="";lastFrame=blocked=-1;Basic=StandingPose=wasStanding=false;Remaining=0;InvalidateBase();origin=null;Array.Clear(bones,0,bones.Length); }
+        internal void Clear() { Undo();Status="";lastFrame=blocked=reapplyFrame=-1;Basic=StandingPose=wasStanding=false;Remaining=0;InvalidateBase();origin=null;Array.Clear(bones,0,bones.Length); }
         internal void InvalidateBase()
         {
             checkedBase=LocalAdjustment=false;BaseLift=pendingLift=0;
@@ -182,9 +198,11 @@ namespace KKAutoFit
         internal bool WasOverwritten()
         {
             if(!applied || lastFrame!=Time.frameCount) return false;
-            if(origin && (origin.localPosition-newHeight).sqrMagnitude>1e-8f) return true;
+            if(origin && (origin.localPosition-newHeight).sqrMagnitude>=1e-12f) return true;
             for(int j=0;j<bones.Length;j++)
-                if(bones[j] && Quaternion.Angle(bones[j].localRotation,after[j])>.15f) return true;
+                if(bones[j] && (Quaternion.Angle(bones[j].localRotation,after[j])>.15f ||
+                   (bones[j].localPosition-newPosition[j]).sqrMagnitude>=1e-12f ||
+                   (bones[j].localScale-newScale[j]).sqrMagnitude>=1e-12f)) return true;
             return false;
         }
         internal bool Show(ChaControl c,Component info,GameObject shoe,Pose pose,ShoeTrim trim,CardFootPose card,bool firstEstimate=false,bool sceneMode=false,byte bits=0)
@@ -276,6 +294,12 @@ namespace KKAutoFit
                 if(bits==0)bits=liftAllowed?FlagRule.Stand:FlagRule.Pose;
                 liftAllowed=(bits&FlagRule.Height)!=0;
             }
+            else if(sceneMode && bits==0 && !liftAllowed)
+            {
+                // Known non-standing clips may skip the full posture sample.
+                pitch=.5f*(Mathf.DeltaAngle(0f,before[0].eulerAngles.x)+Mathf.DeltaAngle(0f,before[1].eulerAngles.x));
+                bits=FlagRule.NonStanding(pitch,out ankleWeight);
+            }
             bool mask=sceneMode && bits!=0;
             bool ankleOn=!mask || (bits&FlagRule.Ankle)!=0;
             bool toeOn=!mask || (bits&FlagRule.Toe)!=0;
@@ -354,6 +378,7 @@ namespace KKAutoFit
                 newScale[j]=Vector3.Scale(oldScale[j],new Vector3(1,1,z));
             }
             lastFrame=Time.frameCount;
+            DrivesAnkle=ankleOn && ankleWeight>0f;
             applied=true;
             origin.localPosition=newHeight;
             for(int j=0;j<bones.Length;j++)
@@ -372,7 +397,6 @@ namespace KKAutoFit
             else if(basic) Status=useCard?"卡内 BSS 脚型 · 基本站姿，已按鞋底测量":"基本站姿 · 解算后贴地，保留上身姿势";
             else if(liftAllowed) Status=Support.Side!=0?"编辑器动作 · 支撑脚临时校正":"编辑器动作 · 保留鞋型";
             else Status="编辑器动作 · 脚踝与鞋跟已保持（非站姿不抬升）";
-            if(liftAllowed && Mathf.Abs(baseline)>=.005f) Status+=string.Format(" · 双脚基准 {0:+0.#;-0.#;0} mm",1000*baseline);
             return true;
         }
     }

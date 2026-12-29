@@ -6,13 +6,15 @@ KK AutoFit adjusts ankle angle, toe bend and standing height when you change sho
 
 **[Download KK AutoFit](https://github.com/TimeZ250/KK-AutoFit/releases)** · [See more in-game examples](docs/GALLERY.md)
 
-**1.0.2** fixes a sudden change in ankle angle that could make high heels snap back and forth during looping H animations.
+**1.0.3** fixes an issue where a previous pair’s settings could block the fit for new shoes. Shoe height now updates when you change body proportions, and heels return to their original shape when an animation disables ankle correction.
 
 ![The same shoe in Maker. On the left the heel sinks through the floor. On the right both the heel and forefoot meet the guide line.](docs/images/contact.svg)
 
 ## Install
 
 For Koikatu on Windows (`Koikatu.exe`) and its Studio (`CharaStudio.exe`). Shoe fitting only requires **BepInEx 5**, the loader that lets the game run plugins.
+
+**Steam users** can follow the same steps with `Koikatsu Party.exe` in place of `Koikatu.exe`. Version 1.0.3 recognizes the Steam executable. The Steam edition has not been tested yet.
 
 1. **Find your game folder.** It contains `Koikatu.exe`. If you launch the game from a desktop shortcut, right-click it and choose **Open file location**.
 2. **Check for BepInEx.** Open `BepInEx/core`, right-click `BepInEx.dll` and check **Properties → Details**. If the version starts with 5, you’re ready.
@@ -78,7 +80,7 @@ To share a fit on a card, you need **ExtendedSave** (`ExtensibleSaveFormat.dll` 
 
 1. In Maker’s basic pose, let AutoFit finish measuring or confirm your adjustments with **Save fit**. Each outfit has separate records for indoor and outdoor shoes.
 2. **Save a character or outfit card in Maker.** Only this step writes confirmed manual fits and automatic results that passed the standing pose checks to the card. Trying on shoes or recalculating leaves the file untouched. Save a new card to keep the original.
-3. Anyone using the card needs AutoFit, ExtendedSave and the matching shoe and accessory mods. AutoFit checks the shoes and any add-on soles when loading. If they differ, it measures again. The card omits the shoes-off state and temporary height changes from poses.
+3. Anyone using the card needs AutoFit, ExtendedSave and the matching shoe and accessory mods. If the shoes or add-on soles differ from the saved pair, AutoFit checks for local adjustments, Stiletto presets and cached fits for the current pair before measuring again. The card omits the shoes-off state and temporary height changes from poses.
 
 ## Why measure two points?
 

@@ -62,7 +62,8 @@ namespace KKAutoFit
             }
         }
         // The material editor composites the shoe atlas on the GPU. Only
-        // sample on a flat, plausible sole in Maker, once per fitted renderer.
+        // sample on a flat, plausible sole in Maker. Reuse the snapshot within
+        // a calibration, since the same render target can be repainted in place.
         const int AtlasSize=512;
         static RenderTexture lastSource;
         static SkinnedMeshRenderer lastShoe;
@@ -487,15 +488,43 @@ namespace KKAutoFit
                 if(Math.Abs(p.x)<.060f) part.Toe(zFoot,Weight(w,toes),y);
             }
         }
-        static void SampleBaked(SkinnedMeshRenderer r,Matrix4x4 rootFromWorld,Mesh baked,Foot left,Foot right,Patch all)
+        const int VertexBudget=300000;
+        static void BakedFeet(SkinnedMeshRenderer r,out Transform lf,out Transform rf)
         {
-            Transform lf=null,rf=null;
-            foreach(Transform bone in r.bones)
+            lf=rf=null;
+            Transform[] bones=r.bones;
+            if(bones==null) return;
+            foreach(Transform bone in bones)
             {
                 if(!bone) continue;
                 if(bone.name=="cf_j_foot_L") lf=bone;
                 else if(bone.name=="cf_j_foot_R") rf=bone;
             }
+        }
+        // A GPU-only shoe has no bind-space samples. Check metadata here and
+        // let the ordinary standing pass bake it after the pose has settled.
+        internal static bool CanSampleBaked(SkinnedMeshRenderer[] rs)
+        {
+            int remaining=VertexBudget;
+            bool found=false;
+            foreach(var r in rs)
+            {
+                if(!r || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                Mesh m=r.sharedMesh;
+                if(!m || m.vertexCount<3) continue;
+                remaining-=m.vertexCount;
+                if(remaining<0) return false;
+                if(found || m.isReadable) continue;
+                Transform lf,rf;
+                BakedFeet(r,out lf,out rf);
+                found=lf || rf;
+            }
+            return found;
+        }
+        static void SampleBaked(SkinnedMeshRenderer r,Matrix4x4 rootFromWorld,Mesh baked,Foot left,Foot right,Patch all)
+        {
+            Transform lf,rf;
+            BakedFeet(r,out lf,out rf);
             if(!lf && !rf) return;
             baked.Clear();
             r.BakeMesh(baked);
@@ -533,13 +562,8 @@ namespace KKAutoFit
         }
         static bool BareFromPose(SkinnedMeshRenderer skin,Transform root,Mesh baked,Foot left,Foot right)
         {
-            Transform lf=null,rf=null;
-            foreach(Transform bone in skin.bones)
-            {
-                if(!bone) continue;
-                if(bone.name=="cf_j_foot_L") lf=bone;
-                else if(bone.name=="cf_j_foot_R") rf=bone;
-            }
+            Transform lf,rf;
+            BakedFeet(skin,out lf,out rf);
             if(!lf || !rf) return false;
             skin.BakeMesh(baked);
             if(baked.vertexCount!=skin.sharedMesh.vertexCount || !baked.isReadable) return false;
@@ -819,7 +843,7 @@ namespace KKAutoFit
             Mesh baked=new Mesh();
             try
             {
-                int remaining=300000;
+                int remaining=VertexBudget;
                 foreach(var r in shoe.GetComponentsInChildren<SkinnedMeshRenderer>(false))
                 {
                     if(!r || !r.enabled || !r.gameObject.activeInHierarchy) continue;
@@ -911,7 +935,7 @@ namespace KKAutoFit
         }
         internal static bool MeasureVirtual(SkinnedMeshRenderer[] rs,float angle,float toe,
                                             out float rear,out float front,out float excess,out float lowest,out bool extended,out bool rigidToe,
-                                            bool checkSole,bool steep,bool deep,out bool pitchSupport,out bool trimmed)
+                                            bool checkSole,bool steep,bool deep,out bool pitchSupport,out bool trimmed,float footScaleZ=1f)
         {
             trimmed=pitchSupport=extended=rigidToe=false;
             rear=front=excess=lowest=0;
@@ -922,8 +946,10 @@ namespace KKAutoFit
             left.up=right.up=-toe;
             Quaternion rotFoot=Quaternion.Euler(angle,0f,0f);
             Quaternion rotToes=Quaternion.Euler(toe-angle,0f,0f);
-            Matrix4x4 mFoot=Matrix4x4.TRS(Vector3.zero,rotFoot,Vector3.one);
-            int remaining=300000;
+            // Match MakerPreview's foot scale before rotating the foot and its
+            // toe pivot. A parent-space Z offset does not change standing Y.
+            Matrix4x4 mFoot=Matrix4x4.TRS(Vector3.zero,rotFoot,new Vector3(1f,1f,footScaleZ));
+            int remaining=VertexBudget;
             foreach(var r in rs)
             {
                 if(!r || !r.enabled) continue;
